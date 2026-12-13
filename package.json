@@ -1,0 +1,24 @@
+{
+  "name": "antigravity-gemini-pet",
+  "version": "0.1.0",
+  "description": "Floating Electron desktop pet & real-time Antigravity token/quota monitor with Gemini-chan mascot, rubber-ducky audio, comic thought bubbles, and task-completion hooks.",
+  "main": "main.js",
+  "license": "MIT",
+  "keywords": [
+    "antigravity",
+    "gemini",
+    "desktop-pet",
+    "electron",
+    "token-monitor",
+    "usage-widget",
+    "windows"
+  ],
+  "scripts": {
+    "start": "electron .",
+    "install-hook": "node scripts/install-hook.js",
+    "uninstall-hook": "node scripts/uninstall-hook.js"
+  },
+  "dependencies": {
+    "electron": "^35.0.0"
+  }
+}

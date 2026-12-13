@@ -1,0 +1,19 @@
+# Dependencies & Electron binary (200MB+)
+node_modules/
+package-lock.json
+
+# Personal settings, API keys, positions & local logs
+user-settings.json
+*.log
+*.bak
+*.tmp
+
+# Build / release archives
+dist/
+release/
+*.zip
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini

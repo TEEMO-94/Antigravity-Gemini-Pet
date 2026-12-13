@@ -37,8 +37,8 @@ if errorlevel 1 (
   echo [WARN] Hook registration skipped or failed. You can still run the desktop pet standalone.
 )
 
-echo [3/3] Launching Gemini Pet & Antigravity follow watcher...
-start "" "%~dp0node_modules\electron\dist\electron.exe" "%~dp0" --from-watcher
+echo [3/3] Launching Gemini Pet and Antigravity follow watcher...
+start "" /D "%~dp0." "%~dp0node_modules\electron\dist\electron.exe" "%~dp0." --from-watcher
 start "" wscript.exe "%~dp0antigravity-watcher.vbs"
 
 echo.

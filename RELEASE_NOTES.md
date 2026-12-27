@@ -1,43 +1,37 @@
-# Antigravity Gemini Pet v0.2.0
+# Antigravity Gemini Pet v0.3.0
 
 ## 中文说明
-**Antigravity Gemini Pet v0.2.0** 重磅更新发布！新增三套桌宠皮肤、任务完成变身公公弹 3D「用戶英明！」立体字、离线 Windows OCR 识屏秒同步官方 Usage 额度，以及当前会话上下文剩余进度条。
+**Antigravity Gemini Pet v0.3.0** 正式上线！**彻底解决挂件额度估算飘移痛点**——接入 Google 官方 `agy` CLI 零误差实时直连（0 Token 消耗、免手动校准），并升级气泡同屏展示三大真实指标。
 
 ### 本版亮点
-- **三套皮肤随时切换 + 任务完成 3D「用戶英明！」变身彩蛋**：
-  - 内置 **原版星猫娘**、**炫彩哈基米（趴桌 1:1 版）**、**公公哈基米** 三套零白边透明立绘，头部比例 1:1 齐平，切换丝滑不裁边。
-  - 开启变身开关后，每当 Antigravity 跑完任务，自动变身公公哈基米并在官帽上方弹出 **3D 弧形立体字「用戶英明！」+ 同款浮空立体副标**（不弹气泡挡画面，靠左屏幕边缘也保持正向显示，7.4 秒自动变回，点击可提前收起）。
-- **离线 Windows OCR 秒同步官方 Usage（支持中/英文最新 Antigravity）**：
-  - 悬停打开 Antigravity 左下角 `Usage` 弹窗，直接按 **`Ctrl+Shift+U`** 即可离线识屏对齐官方 5h / 本周剩余额度（不关弹窗、不上传云端）；同时支持 3 秒延迟识屏、设置页 `Ctrl+V` 粘贴截图同步及 Gemini 算力加权追踪。
-- **新增「当前上下文剩余」实时进度条**：
-  - 概览页实时显示当前会话上下文已用量与剩余百分比（支持按模型自动映射或手动设置上限），占用 `≥ 80%` 自动橙红预警提醒 `/compact`。
-- **细节与稳定性优化**：
-  - 扩充精调 Gemini / 哈基米 / 公公专属梗池；修复批处理启动脚本路径转义问题与 3D 立体字出场缩放时的 `setShape` 裁切边界。
+- **官方 `agy` CLI 零误差实时直连（核心升级）**：
+  - 只要在终端运行一次 `agy` 完成官方授权登录，挂件即自动通过 `agy -p "/usage" --output-format json`（`num_turns: 0 / total_tokens: 0`，**完全不烧模型额度**）直读官方真实 5h / 本周剩余百分比与精确重置倒计时，概览页亮起绿色 **`官方实时`** 标签。
+  - **全自动同步**：开机自动拉取、**每轮任务完成（Stop Hook）后 1.2 秒**自动拉取、每 **90 秒**定时刷新、**倒计时归零瞬间**自动拉取重置后的 `100%`；内置 Windows 系统代理自动探测与代理瞬断静默重试。
+  - 概览页自动附带显示 **Claude / GPT 池**实时状态；未登 `agy` 的电脑仍无缝兼容离线 OCR (`Ctrl+Shift+U`) 与手动校准。
+- **漫画气泡同屏看全 3 个 100% 精准真数字**：
+  - 气泡小字升级为 **`本周 XX% · 上下文 XX%`**，单击桌宠一眼看全 **官方 5h + 官方本周 + 本机当前上下文剩余**；上下文占用 `≥ 80%` 自动橙红 `⚠` 提醒 `/compact`。
+- **完整保留 v0.2.0 全部特性**：三套头部 1:1 齐平透明皮肤（原版星猫娘 / 炫彩哈基米 1:1 / 公公哈基米）、任务完成变身公公弹 3D 弧形「用戶英明！」+ 浮空立体副标、小黄鸭回弹互动与跟随 Antigravity 同启同关。
 
 ### 安装 / 升级方式（Windows）
-1. 下载并完整解压 `Antigravity-Gemini-Pet-v0.2.0.zip`；
-2. 确认已安装 Node.js 18+；
-3. 双击 **`安装挂件.cmd`** 自动安装/更新运行环境、注册 Hook 并启动（老用户若已装过，直接覆盖解压目录或新目录运行即可，个人设置保留在 `user-settings.json`）；
-4. 新开一个 Antigravity 对话或重启一次 Antigravity 生效。
+1. 下载并完整解压 `Antigravity-Gemini-Pet-v0.3.0.zip`；
+2. 确认已安装 Node.js 18+，双击 **`安装挂件.cmd`** 安装/启动；
+3. （推荐，20 秒开启零误差同步）在 PowerShell 运行一次 `agy` 完成 Google 授权登录后 `/exit`，再点挂件面板右上角 `↻` 即可看到绿色 **`官方实时`** 标签！
 
 ---
 
 ## English Release Notes
-**Antigravity Gemini Pet v0.2.0** is here — bringing 3 switchable mascot skins, a task-done Eunuch transformation with floating 3D arched comic lettering, offline Windows OCR sync for official Usage quotas, and a live active-session Context Remaining meter!
+**Antigravity Gemini Pet v0.3.0** is live — solving quota estimation drift for good with **zero-drift official `agy` CLI live sync (0 tokens consumed)** and an upgraded 3-metric comic thought bubble!
 
 ### Highlights
-- **3 Switchable Skins + Floating 3D `用戶英明！` Task-Done Celebration**:
-  - Switch anytime between **Classic Starry Catgirl**, **Prismatic Hajimi (1:1 Desk-Rest)**, and **Qing-Attendant Eunuch Hajimi** — all halo-free transparent cutouts head-matched 1:1 with zero DPI clipping.
-  - When enabled, Antigravity task completion transforms the pet into Eunuch Hajimi and pops the floating 3D arched headline (`用戶英明！`) + matching arched 3D subtitle right above her cap (zero speech-bubble clutter; never mirrors backwards on left-edge docking).
-- **Offline Windows OCR Official Usage Sync (English & Chinese UIs)**:
-  - Hover open Antigravity's bottom-left `Usage` popup and press **`Ctrl+Shift+U`** for instant offline `Windows.Media.Ocr` sync without closing the popup (also supports 3s delayed capture and `Ctrl+V` clipboard screenshot paste in Settings), paired with Gemini-pool weighted tracking.
-- **Live Active-Session Context Remaining Bar**:
-  - Tracks current conversation context usage & remaining capacity right inside the Overview panel (auto-mapped per model or customizable), with an orange-red `/compact` alert at `≥ 80%`.
-- **Polish & Fixes**:
-  - Expanded Gemini / Hajimi / Eunuch meme quote bank, fixed Windows `.cmd` path escaping edge cases, and hardened Win32 `setShape` bounds for 3D pop animations.
+- **Official `agy` CLI Zero-Drift Live Quota Sync**:
+  - Sign in to the official Antigravity CLI (`agy`) once and the widget automatically queries `agy -p "/usage" --output-format json` (`num_turns: 0`, `total_tokens: 0`) for 100% exact cloud 5h & Weekly remaining percentages and exact reset timestamps, highlighted with a green **`官方实时`** live badge.
+  - Auto-syncs on startup, **1.2s after every Stop hook**, every **90s**, and immediately upon reset rollover; auto-detects Windows system proxy with automatic single retry on transient network EOF, and displays the **Claude / GPT pool** card in Overview.
+  - Seamlessly falls back to offline Windows OCR (`Ctrl+Shift+U`) and manual calibration when `agy` is not signed in.
+- **Upgraded 3-Metric Comic Thought Bubble**:
+  - Displays **Official 5h %** + **`Weekly XX% · Context XX%`** + exact reset countdown in one glance, turning orange-red with a `/compact` hint at `≥ 80%` context usage.
+- Includes all v0.2.0 features: 3 head-matched skins (Classic / Prism 1:1 / Eunuch), floating 3D `用戶英明！` task-done celebration banner, rubber-ducky physics, and follow-Antigravity lifecycle.
 
 ### Quick Install / Upgrade (Windows)
-1. Download and extract `Antigravity-Gemini-Pet-v0.2.0.zip`.
-2. Ensure Node.js 18+ is installed.
-3. Double-click **`安装挂件.cmd`** to install Electron, register global hooks, and launch.
-4. Open a new Antigravity chat or restart Antigravity once to activate hooks.
+1. Download and extract `Antigravity-Gemini-Pet-v0.3.0.zip`.
+2. Ensure Node.js 18+ is installed and double-click **`安装挂件.cmd`**.
+3. *(Recommended)* Run `agy` once in PowerShell to sign in via Google OAuth, type `/exit`, and click `↻` in the pet header to activate zero-drift official live sync.

@@ -1,7 +1,7 @@
 {
   "name": "antigravity-gemini-pet",
-  "version": "0.2.0",
-  "description": "Floating Electron desktop pet & real-time Antigravity token, quota & context monitor with 3 chibi skins, 3D task-done celebration banner, offline Windows OCR sync, rubber-ducky audio, and comic thought bubbles.",
+  "version": "0.3.0",
+  "description": "Floating Electron desktop pet & real-time Antigravity quota/context monitor with official agy CLI zero-drift sync, 3 chibi skins, 3D task-done banner, offline Windows OCR fallback, and rubber-ducky audio.",
   "main": "main.js",
   "license": "MIT",
   "keywords": [

@@ -758,7 +758,10 @@
     if (bubbleMode === 'closed') {
       if (!panel.classList.contains('hidden')) togglePanel(false);
       const rem5 = currentState?.usage?.quotas?.fiveHourRemPct;
-      const warn = (typeof rem5 === 'number' && rem5 <= 20) ? '5h 额度告急 ⚠' : '';
+      const ctxUsedPct = currentState?.usage?.context?.usedPct || 0;
+      let warn = '';
+      if (typeof rem5 === 'number' && rem5 <= 20) warn = '5h 额度告急 ⚠';
+      else if (ctxUsedPct >= 80) warn = '上下文紧张 · /compact';
       openQuotaBubble(warn, 0, true);
     } else {
       closeBubble();
@@ -963,6 +966,22 @@
 
   $('btnOcrDelay').addEventListener('click', () => triggerDelayedOcr($('btnOcrDelay')));
   $('btnOcrQuick').addEventListener('click', () => triggerDelayedOcr($('btnOcrDelay')));
+  $('btnAgySync').addEventListener('click', async () => {
+    const btn = $('btnAgySync');
+    const hint = $('agyHint');
+    if (btn) btn.textContent = '同步中…';
+    if (hint) { hint.className = 'ocr-hint'; hint.textContent = '⚡ 正在通过官方 agy CLI 拉取实时云端额度…'; }
+    const res = await window.petAPI.agySync();
+    if (btn) btn.textContent = '⚡ 官方 CLI 直连刷新';
+    if (res && res.state) renderState(res.state);
+    if (res && res.ok) {
+      playSlots(['press', 'release']);
+      triggerRebound();
+    } else if (hint) {
+      hint.className = 'ocr-hint err';
+      hint.textContent = '⚠ ' + (res?.error || '同步失败（请确认终端运行 agy 已登录）');
+    }
+  });
   $('btnOcrClip').addEventListener('click', async () => {
     setOcrHint('🔍 正在识别剪贴板截图…');
     const res = await window.petAPI.ocrSync({ mode: 'clipboard' });
@@ -1114,20 +1133,65 @@
     $('lastTurnTotal').textContent = usage.latestRecord ? ('+' + fmtTok(usage.latestRecord.total)) : '+0';
     $('activeModel').textContent = usage.latestRecord?.model || usage.activeConv?.model || 'Gemini';
 
-    // 2 Quota bars (Gemini-only weighted compute pool + official calibration anchors)
+    // 2 Quota bars (Official `agy` CLI live sync primary -> OCR/calibrated weighted fallback)
     const c5Text = usage.cycles?.fiveHourResetText || '滚动 5h';
     const cWText = usage.cycles?.weeklyResetText || '滚动 7d';
+    const is5hLive = Boolean(usage.quotas.fiveHourOfficial);
+    const isWeekLive = Boolean(usage.quotas.weeklyOfficial);
     const srcTag = usage.quotas.lastCalSource === 'ocr' ? '识屏锚定' : '已锚定·加权';
 
-    $('q5hTag').textContent = usage.quotas.fiveHourAnchored ? srcTag : 'Gemini加权';
+    const q5hTagEl = $('q5hTag');
+    q5hTagEl.textContent = is5hLive ? '官方实时' : (usage.quotas.fiveHourAnchored ? srcTag : 'Gemini加权');
+    q5hTagEl.classList.toggle('live', is5hLive);
     $('q5hText').textContent = usage.quotas.fiveHourRemPct + '%';
     $('q5hBar').style.width = usage.quotas.fiveHourRemPct + '%';
-    $('q5hSub').textContent = `Gemini 池已用 ${fmtTok(usage.window5h.geminiTotal ?? usage.window5h.total)} · ${c5Text}`;
+    $('q5hSub').textContent = is5hLive
+      ? `官方直连 · 5h本机 ${fmtTok(usage.window5h.geminiTotal ?? usage.window5h.total)} · ${c5Text}`
+      : `Gemini 池已用 ${fmtTok(usage.window5h.geminiTotal ?? usage.window5h.total)} · ${c5Text}`;
 
-    $('qWeekTag').textContent = usage.quotas.weeklyAnchored ? srcTag : 'Gemini加权';
+    const qWeekTagEl = $('qWeekTag');
+    qWeekTagEl.textContent = isWeekLive ? '官方实时' : (usage.quotas.weeklyAnchored ? srcTag : 'Gemini加权');
+    qWeekTagEl.classList.toggle('live', isWeekLive);
     $('qWeekText').textContent = usage.quotas.weeklyRemPct + '%';
     $('qWeekBar').style.width = usage.quotas.weeklyRemPct + '%';
-    $('qWeekSub').textContent = `Gemini 池本周已用 ${fmtTok(usage.week.geminiTotal ?? usage.week.total)} · ${cWText}`;
+    $('qWeekSub').textContent = isWeekLive
+      ? `官方直连 · 本周本机 ${fmtTok(usage.week.geminiTotal ?? usage.week.total)} · ${cWText}`
+      : `Gemini 池本周已用 ${fmtTok(usage.week.geminiTotal ?? usage.week.total)} · ${cWText}`;
+
+    // Compact Claude / GPT official pool card (shown only when `agy` returns third-party buckets)
+    const tpCard = $('thirdPartyCard');
+    const tp = usage.quotas.thirdParty;
+    if (tpCard && tp && (tp.weekly || tp.fiveHour)) {
+      tpCard.classList.remove('hidden');
+      const wStr = tp.weekly && typeof tp.weekly.remPct === 'number' ? `本周剩 ${tp.weekly.remPct}%` : '';
+      const hStr = tp.fiveHour
+        ? (tp.fiveHour.disabled ? '5h 已暂停' : (typeof tp.fiveHour.remPct === 'number' ? `5h 剩 ${tp.fiveHour.remPct}%` : ''))
+        : '';
+      $('thirdPartyVal').textContent = [hStr, wStr].filter(Boolean).join(' · ') || '--';
+    } else if (tpCard) {
+      tpCard.classList.add('hidden');
+    }
+
+    // Settings official `agy` CLI status hint
+    const agyHint = $('agyHint');
+    if (agyHint) {
+      const agySt = usage.quotas.agyStatus;
+      if (is5hLive || isWeekLive) {
+        const agoSec = Math.max(0, Math.round((Date.now() - (usage.quotas.lastCalAt || Date.now())) / 1000));
+        const agoStr = agoSec < 60 ? `${agoSec}秒前` : `${Math.round(agoSec / 60)}分钟前`;
+        agyHint.className = 'ocr-hint ok';
+        agyHint.textContent = `✅ 官方 agy CLI 已直连（零误差 · ${agoStr}同步，任务完成 & 每90秒自动刷新）`;
+      } else if (agySt && agySt.reason === 'AUTH_REQUIRED') {
+        agyHint.className = 'ocr-hint err';
+        agyHint.textContent = '⚠ 检测到 agy CLI 但未登录：在终端运行 agy 授权一次即可免校准直连';
+      } else if (agySt && agySt.reason === 'NOT_INSTALLED') {
+        agyHint.className = 'ocr-hint';
+        agyHint.textContent = '未检测到 agy CLI，当前使用本地加权 + 识屏校准模式';
+      } else if (agySt && agySt.error) {
+        agyHint.className = 'ocr-hint err';
+        agyHint.textContent = `⚠ 官方直连暂不可用：${agySt.error}`;
+      }
+    }
 
     // Current active session context usage & remaining capacity
     const ctx = usage.context || { used: 0, limit: 1000000, remaining: 1000000, usedPct: 0, remPct: 100, isCustom: false };
@@ -1141,11 +1205,16 @@
       ? `当前会话已用 ${fmtTok(ctx.used)} / ${fmtTok(ctx.limit)} · 剩余 ${fmtTok(ctx.remaining)}（建议 /compact）`
       : `当前会话已用 ${fmtTok(ctx.used)} / ${fmtTok(ctx.limit)} · 剩余 ${fmtTok(ctx.remaining)}`;
 
-    // Comic Thought Bubble live values + low-quota color alert
+    // Comic Thought Bubble live values + low-quota & high-context color alerts
     const pctEl = $('tb5hPct');
     pctEl.textContent = usage.quotas.fiveHourRemPct + '%';
     pctEl.classList.toggle('low-warn', usage.quotas.fiveHourRemPct <= 20);
-    $('tbSub').textContent = `本周 ${usage.quotas.weeklyRemPct}% · 今日 ${fmtTok(usage.today.total)}`;
+    const subEl = $('tbSub');
+    const ctxRemInt = Math.round(ctx.remPct);
+    subEl.textContent = ctxWarn
+      ? `本周 ${usage.quotas.weeklyRemPct}% · 上下文 ${ctxRemInt}% ⚠`
+      : `本周 ${usage.quotas.weeklyRemPct}% · 上下文 ${ctxRemInt}%`;
+    subEl.classList.toggle('ctx-warn', ctxWarn);
     $('tbReset').textContent = c5Text.replace(' 后重置', '');
 
     // External API balance

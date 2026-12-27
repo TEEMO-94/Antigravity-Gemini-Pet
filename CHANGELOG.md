@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0] - 2026-12-28
+
+### Added
+- **Official `agy` CLI Zero-Drift Live Quota Sync**: Queries Google's official documented `agy -p "/usage" --output-format json` (`num_turns: 0`, `total_tokens: 0`, zero LLM quota consumed) to display 100% exact cloud 5h & Weekly remaining percentages and exact reset timestamps, eliminating calibration drift.
+- **Automatic Sync Lifecycle & Auto System Proxy**: Syncs automatically on startup, 1.2s after every Antigravity Stop hook, every 90s in the background, and immediately on reset-window rollover; automatically detects Windows active system proxy (Clash/v2rayN/etc.) and retries once on transient network EOF.
+- **Claude / GPT Pool Live Card**: Displays third-party model pool (`3p-5h` / `3p-weekly`) status cleanly inside Overview whenever returned by `agy`.
+- **Upgraded Comic Thought Bubble Metrics**: Replaces daily raw token sub-line with **`本周 XX% · 上下文 XX%`** so one click shows official 5h %, official Weekly %, and live active-session Context Remaining % simultaneously, with automatic orange-red `⚠` & `/compact` alert at `≥ 80%` context usage.
+- **One-Click Official Sync Controls**: Added green **`官方实时`** live badge, Settings **`⚡ 官方 CLI 直连刷新`** button + live status indicator, header `↻` full refresh, and Tray menu official sync item; keeps offline Windows OCR & manual calibration as seamless fallbacks.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added

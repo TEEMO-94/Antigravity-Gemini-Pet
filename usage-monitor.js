@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { execFile } = require('child_process');
 
 const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
 const DATA_FILE = path.join(__dirname, 'user-settings.json');
@@ -21,7 +22,8 @@ const DEFAULT_SETTINGS = {
   budgetWeeklyUnits: 60000000,
   cal5hAnchor: null,     // { resetAt, remPct, unitsAtCal, ts }
   calWeekAnchor: null,   // { resetAt, remPct, unitsAtCal, ts }
-  lastCalSource: '',     // 'ocr' | 'manual'
+  officialQuota: null,   // Latest official snapshot from `agy -p "/usage" --output-format json`
+  lastCalSource: '',     // 'agy-cli' | 'ocr' | 'manual'
   lastCalAt: 0,
   contextLimitTokens: 0, // 0 = auto-infer from active model (Gemini 1M / Claude 200K / etc.)
   // Cycle reset timestamps (null = rolling 5h / 7d until user calibrates official countdown)
@@ -157,11 +159,217 @@ function getByPath(obj, dotPath) {
   return String(dotPath).split('.').reduce((acc, k) => (acc != null ? acc[k] : undefined), obj);
 }
 
+function resolveAgyExecutable() {
+  if (process.platform === 'win32') {
+    const candidates = [
+      path.join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe'),
+      path.join(os.homedir(), 'AppData', 'Local', 'agy', 'bin', 'agy.exe')
+    ];
+    for (const c of candidates) {
+      if (c && fs.existsSync(c)) return c;
+    }
+    return 'agy.exe';
+  }
+  return 'agy';
+}
+
+function readWindowsSystemProxy() {
+  return new Promise(resolve => {
+    if (process.platform !== 'win32') { resolve(null); return; }
+    if (process.env.HTTPS_PROXY || process.env.https_proxy) {
+      resolve(process.env.HTTPS_PROXY || process.env.https_proxy);
+      return;
+    }
+    execFile(
+      'reg.exe',
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+      { windowsHide: true, timeout: 2500 },
+      (err, stdout) => {
+        if (err || !stdout) { resolve(null); return; }
+        const text = String(stdout);
+        const enMatch = text.match(/ProxyEnable\s+REG_DWORD\s+0x([0-9a-f]+)/i);
+        if (!enMatch || parseInt(enMatch[1], 16) !== 1) { resolve(null); return; }
+        const srvMatch = text.match(/ProxyServer\s+REG_SZ\s+([^\r\n]+)/i);
+        if (!srvMatch) { resolve(null); return; }
+        let raw = srvMatch[1].trim();
+        if (!raw) { resolve(null); return; }
+        if (raw.includes('=')) {
+          const pairs = raw.split(';');
+          const httpsPair = pairs.find(p => /^https=/i.test(p.trim())) || pairs.find(p => /^http=/i.test(p.trim()));
+          raw = httpsPair ? httpsPair.split('=').slice(1).join('=').trim() : '';
+        }
+        if (!raw) { resolve(null); return; }
+        if (!/^https?:\/\//i.test(raw)) raw = 'http://' + raw;
+        resolve(raw);
+      }
+    );
+  });
+}
+
+function parseAgyUsageJson(stdout) {
+  const text = String(stdout || '').trim();
+  if (!text) return null;
+  let obj = null;
+  try {
+    obj = JSON.parse(text);
+  } catch (_) {
+    const lines = text.split(/\r?\n/).reverse();
+    for (const l of lines) {
+      if (l.trim().startsWith('{')) {
+        try { obj = JSON.parse(l.trim()); break; } catch (_) {}
+      }
+    }
+  }
+  if (!obj) return null;
+
+  const out = {
+    fetchedAt: Date.now(),
+    gemini5h: null,
+    geminiWeekly: null,
+    thirdParty5h: null,
+    thirdPartyWeekly: null
+  };
+
+  const groups = obj?.command?.data?.groups;
+  if (Array.isArray(groups)) {
+    for (const g of groups) {
+      const gName = String(g?.name || '').toLowerCase();
+      const isGemini = gName.includes('gemini');
+      const is3p = gName.includes('claude') || gName.includes('gpt') || gName.includes('third');
+      for (const b of (g?.buckets || [])) {
+        const id = String(b?.id || '').toLowerCase();
+        const win = String(b?.window || '').toLowerCase();
+        const frac = Number(b?.remaining_fraction);
+        const disabled = Boolean(b?.disabled);
+        const remPct = Number.isFinite(frac) ? Math.max(0, Math.min(100, Math.round(frac * 100))) : null;
+        const remPctExact = Number.isFinite(frac) ? Math.max(0, Math.min(100, Math.round(frac * 1000) / 10)) : null;
+        const resetAt = b?.reset_time ? Date.parse(b.reset_time) : null;
+        const item = {
+          id,
+          disabled,
+          remPct,
+          remPctExact,
+          resetAt: Number.isFinite(resetAt) ? resetAt : null,
+          description: String(b?.description || '')
+        };
+        if (id === 'gemini-5h' || (isGemini && win === '5h')) out.gemini5h = item;
+        else if (id === 'gemini-weekly' || (isGemini && win === 'weekly')) out.geminiWeekly = item;
+        else if (id === '3p-5h' || (is3p && win === '5h')) out.thirdParty5h = item;
+        else if (id === '3p-weekly' || (is3p && win === 'weekly')) out.thirdPartyWeekly = item;
+      }
+    }
+  }
+
+  // Fallback TSV line parser from obj.response if structured groups ever change
+  if (!out.gemini5h && !out.geminiWeekly && typeof obj.response === 'string') {
+    for (const line of obj.response.split(/\r?\n/)) {
+      const cols = line.split('\t').map(s => s.trim());
+      if (cols.length < 3) continue;
+      const gName = cols[0].toLowerCase();
+      const label = cols[1].toLowerCase();
+      const pctMatch = cols[2].match(/(\d+(?:\.\d+)?)%/);
+      const disabled = cols[2].toLowerCase() === 'disabled';
+      const remPct = pctMatch ? Math.round(Number(pctMatch[1])) : null;
+      const resetAt = cols[3] ? Date.parse(cols[3]) : null;
+      const item = { id: '', disabled, remPct, remPctExact: remPct, resetAt: Number.isFinite(resetAt) ? resetAt : null, description: '' };
+      if (gName.includes('gemini') && label.includes('five hour')) out.gemini5h = item;
+      else if (gName.includes('gemini') && label.includes('weekly')) out.geminiWeekly = item;
+      else if ((gName.includes('claude') || gName.includes('gpt')) && label.includes('five hour')) out.thirdParty5h = item;
+      else if ((gName.includes('claude') || gName.includes('gpt')) && label.includes('weekly')) out.thirdPartyWeekly = item;
+    }
+  }
+
+  if (!out.gemini5h && !out.geminiWeekly) return null;
+  return out;
+}
+
 class UsageMonitor {
   constructor() {
     this.fileCache = new Map(); // filepath -> { mtimeMs, size, records }
     this.externalBalance = null;
     this.lastExternalFetch = 0;
+    this.agySyncBusy = false;
+    this.agySyncStatus = { ok: false, reason: 'INIT', fetchedAt: 0, error: '' };
+    const saved = loadSettings().officialQuota;
+    if (saved && saved.fetchedAt) {
+      this.officialQuota = saved;
+      this.agySyncStatus = { ok: true, reason: 'CACHED', fetchedAt: saved.fetchedAt, error: '' };
+    } else {
+      this.officialQuota = null;
+    }
+  }
+
+  async syncOfficialQuotaViaAgy(reason = 'auto') {
+    if (this.agySyncBusy) return { ok: false, reason: 'BUSY' };
+    this.agySyncBusy = true;
+    try {
+      const agyExe = resolveAgyExecutable();
+      const proxyUrl = await readWindowsSystemProxy();
+      const env = { ...process.env };
+      if (proxyUrl) {
+        env.HTTPS_PROXY = proxyUrl;
+        env.HTTP_PROXY = proxyUrl;
+        env.NO_PROXY = env.NO_PROXY || 'localhost,127.0.0.1';
+      }
+
+      const runOnce = () => new Promise(resolve => {
+        execFile(
+          agyExe,
+          ['-p', '/usage', '--output-format', 'json', '--print-timeout', '18s'],
+          { windowsHide: true, timeout: 24000, maxBuffer: 2 * 1024 * 1024, env },
+          (err, stdout, stderr) => {
+            // 1. Always try parsing valid JSON first!
+            const parsed = parseAgyUsageJson(stdout);
+            if (parsed) {
+              resolve({ ok: true, data: parsed });
+              return;
+            }
+            const combined = `${stdout || ''}\n${stderr || ''}`;
+            // 2. Only treat explicit login prompts as AUTH_REQUIRED (never misclassify `oauth2/v2/userinfo` network EOF!)
+            if (/authentication required|not signed in|please visit the url to log in/i.test(combined)) {
+              resolve({ ok: false, reason: 'AUTH_REQUIRED', error: '请先在终端运行 agy 登录授权' });
+              return;
+            }
+            if (err && err.code === 'ENOENT') {
+              resolve({ ok: false, reason: 'NOT_INSTALLED', error: '本机未找到 agy CLI' });
+              return;
+            }
+            resolve({ ok: false, reason: 'FETCH_FAILED', error: (stderr || stdout || err?.message || 'agy 网络波动').trim().slice(0, 140) });
+          }
+        );
+      });
+
+      let result = await runOnce();
+      // Auto-retry once after 2s on transient proxy/network EOF
+      if (!result.ok && result.reason === 'FETCH_FAILED') {
+        await new Promise(r => setTimeout(r, 2000));
+        result = await runOnce();
+      }
+
+      if (result.ok && result.data) {
+        this.officialQuota = result.data;
+        this.agySyncStatus = { ok: true, reason, fetchedAt: result.data.fetchedAt, error: '' };
+        const patch = {
+          officialQuota: result.data,
+          lastCalSource: 'agy-cli',
+          lastCalAt: result.data.fetchedAt
+        };
+        if (result.data.gemini5h?.resetAt) patch.cycle5hResetAt = result.data.gemini5h.resetAt;
+        if (result.data.geminiWeekly?.resetAt) patch.cycleWeekResetAt = result.data.geminiWeekly.resetAt;
+        saveSettings(patch);
+        return { ok: true, data: result.data };
+      }
+
+      this.agySyncStatus = {
+        ok: Boolean(this.officialQuota),
+        reason: result.reason || 'FETCH_FAILED',
+        fetchedAt: this.officialQuota?.fetchedAt || 0,
+        error: result.error || ''
+      };
+      return result;
+    } finally {
+      this.agySyncBusy = false;
+    }
   }
 
   scanTranscripts() {
@@ -326,8 +534,25 @@ class UsageMonitor {
       return Math.max(0, Math.round((100 - pct(currentUnits, safeBudget)) * 10) / 10);
     };
 
-    const fiveHourRemPct = calcRemWithAnchor(window5h.geminiUnits, settings.budget5hUnits, settings.cal5hAnchor, next5hReset);
-    const weeklyRemPct = calcRemWithAnchor(week.geminiUnits, settings.budgetWeeklyUnits, settings.calWeekAnchor, nextWeekReset);
+    // Check if we have a live official snapshot from `agy -p "/usage"`
+    const oq = this.officialQuota || settings.officialQuota || null;
+    const oq5hValid = Boolean(
+      oq && oq.gemini5h && typeof oq.gemini5h.remPct === 'number'
+      && (!oq.gemini5h.resetAt || oq.gemini5h.resetAt > now - 30000)
+    );
+    const oqWeekValid = Boolean(
+      oq && oq.geminiWeekly && typeof oq.geminiWeekly.remPct === 'number'
+      && (!oq.geminiWeekly.resetAt || oq.geminiWeekly.resetAt > now - 30000)
+    );
+    const effective5hReset = (oq5hValid && oq.gemini5h.resetAt) ? oq.gemini5h.resetAt : next5hReset;
+    const effectiveWeekReset = (oqWeekValid && oq.geminiWeekly.resetAt) ? oq.geminiWeekly.resetAt : nextWeekReset;
+
+    const fiveHourRemPct = oq5hValid
+      ? oq.gemini5h.remPct
+      : calcRemWithAnchor(window5h.geminiUnits, settings.budget5hUnits, settings.cal5hAnchor, next5hReset);
+    const weeklyRemPct = oqWeekValid
+      ? oq.geminiWeekly.remPct
+      : calcRemWithAnchor(week.geminiUnits, settings.budgetWeeklyUnits, settings.calWeekAnchor, nextWeekReset);
     const fiveHourUsedPct = Math.max(0, Math.round((100 - fiveHourRemPct) * 10) / 10);
     const weeklyUsedPct = Math.max(0, Math.round((100 - weeklyRemPct) * 10) / 10);
 
@@ -359,22 +584,29 @@ class UsageMonitor {
       week,
       rolling7d,
       cycles: {
-        fiveHourResetAt: next5hReset,
-        fiveHourResetText: next5hReset ? formatCountdown(next5hReset - now) : '滚动 5 小时',
-        weeklyResetAt: nextWeekReset,
-        weeklyResetText: nextWeekReset ? formatCountdown(nextWeekReset - now) : '滚动 7 天'
+        fiveHourResetAt: effective5hReset,
+        fiveHourResetText: effective5hReset ? formatCountdown(effective5hReset - now) : '滚动 5 小时',
+        weeklyResetAt: effectiveWeekReset,
+        weeklyResetText: effectiveWeekReset ? formatCountdown(effectiveWeekReset - now) : '滚动 7 天'
       },
       quotas: {
         fiveHourUsedPct,
         fiveHourRemPct,
-        fiveHourAnchored: Boolean(settings.cal5hAnchor && next5hReset && Math.abs(settings.cal5hAnchor.resetAt - next5hReset) < 15 * 60 * 1000),
+        fiveHourOfficial: oq5hValid,
+        fiveHourAnchored: oq5hValid || Boolean(settings.cal5hAnchor && next5hReset && Math.abs(settings.cal5hAnchor.resetAt - next5hReset) < 15 * 60 * 1000),
         dailyUsedPct: pct(today.total, settings.budgetDailyTokens),
         dailyRemPct: Math.max(0, Math.round((100 - pct(today.total, settings.budgetDailyTokens)) * 10) / 10),
         weeklyUsedPct,
         weeklyRemPct,
-        weeklyAnchored: Boolean(settings.calWeekAnchor && nextWeekReset && Math.abs(settings.calWeekAnchor.resetAt - nextWeekReset) < 15 * 60 * 1000),
-        lastCalSource: settings.lastCalSource || '',
-        lastCalAt: settings.lastCalAt || 0
+        weeklyOfficial: oqWeekValid,
+        weeklyAnchored: oqWeekValid || Boolean(settings.calWeekAnchor && nextWeekReset && Math.abs(settings.calWeekAnchor.resetAt - nextWeekReset) < 15 * 60 * 1000),
+        lastCalSource: (oq5hValid || oqWeekValid) ? 'agy-cli' : (settings.lastCalSource || ''),
+        lastCalAt: (oq5hValid || oqWeekValid) ? oq.fetchedAt : (settings.lastCalAt || 0),
+        agyStatus: this.agySyncStatus,
+        thirdParty: oq ? {
+          fiveHour: oq.thirdParty5h || null,
+          weekly: oq.thirdPartyWeekly || null
+        } : null
       },
       externalBalance: this.externalBalance
     };

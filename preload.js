@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('petAPI', {
   saveUiPref: patch => ipcRenderer.send('pet:save-ui-pref', patch),
   calibrate: payload => ipcRenderer.invoke('pet:calibrate', payload),
   ocrSync: opts => ipcRenderer.invoke('pet:ocr-sync', opts),
+  agySync: () => ipcRenderer.invoke('pet:agy-sync'),
   setShape: rects => ipcRenderer.send('pet:set-shape', rects),
   savePetPos: pos => ipcRenderer.send('pet:save-pet-pos', pos),
   quit: () => ipcRenderer.send('pet:quit'),

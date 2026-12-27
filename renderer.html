@@ -78,6 +78,11 @@
             <div class="quota-sub" id="qCtxSub">当前会话已用 0 / 1.00M · 剩余 1.00M</div>
           </div>
 
+          <div id="thirdPartyCard" class="tp-card hidden">
+            <span class="label">Claude / GPT 池</span>
+            <span id="thirdPartyVal" class="tp-val">--</span>
+          </div>
+
           <div id="extBalanceCard" class="ext-card hidden">
             <span class="label">外部 API 余额</span>
             <span id="extBalanceVal" class="ext-val">--</span>
@@ -134,13 +139,17 @@
           <div class="section-title" style="margin-top:8px;">自定义语录箱（一行一句，混入气泡抽梗池）</div>
           <textarea id="cfgCustomQuotes" class="quotes-box" rows="3" placeholder="例如：&#10;哈基米今天也在努力搬砖喵～&#10;记得喝水！别光盯着终端看啦"></textarea>
 
-          <div class="section-title" style="margin-top:8px;">对照官方 Usage 一键校准（支持离线识屏 / 快捷键）</div>
+          <div class="section-title" style="margin-top:8px;">官方额度实时同步（优先直连 agy CLI · 零误差）</div>
           <div class="cal-box">
             <div class="ocr-row">
-              <button id="btnOcrDelay" class="btn primary" style="flex:1;">✦ 3秒识屏同步</button>
+              <button id="btnAgySync" class="btn primary" style="flex:1;">⚡ 官方 CLI 直连刷新</button>
+            </div>
+            <div id="agyHint" class="ocr-hint">检测官方 agy CLI 中…（登录一次 agy 即可免校准 100% 精准同步）</div>
+            <div class="ocr-row">
+              <button id="btnOcrDelay" class="btn secondary" style="flex:1;">✦ 3秒识屏同步</button>
               <button id="btnOcrClip" class="btn secondary" style="flex:1;">📋 粘贴截图同步</button>
             </div>
-            <div id="ocrHint" class="ocr-hint">悬停开左下角 Usage 后按 <b>Ctrl+Shift+U</b> 即刻秒同步（不关弹窗）</div>
+            <div id="ocrHint" class="ocr-hint">兜底识屏：悬停开左下角 Usage 按 <b>Ctrl+Shift+U</b></div>
             <div class="cal-grid">
               <div>
                 <small>5h 剩余 %</small>
@@ -222,7 +231,7 @@
       <div id="tbQuotaView" class="thought-content">
         <div id="tbTitle" class="tb-title">Gemini 5h 额度</div>
         <div id="tb5hPct" class="tb-hero-num">100%</div>
-        <div id="tbSub" class="tb-sub">本周 100% · 今日 0</div>
+        <div id="tbSub" class="tb-sub">本周 100% · 上下文 100%</div>
         <div class="tb-footer">
           <span class="tb-pill">重置</span>
           <span id="tbReset" class="tb-reset">--:--</span>

@@ -25,6 +25,8 @@ let mainWindow = null;
 let tray = null;
 let hookServer = null;
 let pollTimer = null;
+let agySyncTimer = null;
+let postDoneAgyTimer = null;
 let hostWatchTimer = null;
 let hasShownWindow = false;
 let viewport = { x: 0, y: 0, width: 1920, height: 1040 };
@@ -167,6 +169,8 @@ function stateDigest(st) {
     st.usage.week.geminiUnits,
     st.usage.quotas?.fiveHourRemPct,
     st.usage.quotas?.weeklyRemPct,
+    st.usage.quotas?.lastCalSource,
+    st.usage.quotas?.lastCalAt,
     st.usage.context?.used,
     st.usage.conversationCount,
     st.usage.cycles?.fiveHourResetText,
@@ -272,6 +276,25 @@ async function runUsageOcr(mode = 'window', notifyUi = false) {
   });
 }
 
+async function triggerAgyOfficialSync(reason = 'auto') {
+  const res = await monitor.syncOfficialQuotaViaAgy(reason);
+  if (res && res.ok) {
+    pushStateToRenderer(true);
+  } else {
+    pushStateToRenderer(false);
+  }
+  return res;
+}
+
+function schedulePostDoneAgySync() {
+  if (postDoneAgyTimer) clearTimeout(postDoneAgyTimer);
+  // Wait 1.2s after Stop hook so Google's backend finishes debiting the turn before querying exact quota
+  postDoneAgyTimer = setTimeout(() => {
+    postDoneAgyTimer = null;
+    triggerAgyOfficialSync('task-done');
+  }, 1200);
+}
+
 function pushStateToRenderer(force = true) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   const st = getFullState();
@@ -287,7 +310,17 @@ function startHookServer() {
     if (req.method === 'GET' && req.url === '/health') {
       const bounds = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow.getBounds() : null;
       const contentBounds = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow.getContentBounds() : null;
-      res.end(JSON.stringify({ ok: true, pid: process.pid, viewport, bounds, contentBounds, shape: lastAppliedShape }));
+      const usage = monitor.scanTranscripts();
+      res.end(JSON.stringify({
+        ok: true,
+        pid: process.pid,
+        viewport,
+        bounds,
+        contentBounds,
+        shape: lastAppliedShape,
+        quotas: usage.quotas,
+        cycles: usage.cycles
+      }));
       return;
     }
     if (req.method === 'POST' && req.url === '/event') {
@@ -304,6 +337,9 @@ function startHookServer() {
             agentStatus = { state: 'error', label: '任务出错', lastEventTs: now, model: ev.modelName || '' };
           } else {
             agentStatus = { state: 'done', label: '任务完成！', lastEventTs: now, model: ev.modelName || '' };
+          }
+          if (kind === 'done' || kind === 'error') {
+            schedulePostDoneAgySync();
           }
           const fullState = getFullState();
           if (mainWindow && !mainWindow.isDestroyed()) {
@@ -353,6 +389,10 @@ function createTray() {
           mainWindow.webContents.send('pet:toggle-panel');
         }
       }
+    },
+    {
+      label: '官方 CLI 实时同步额度 (agy)',
+      click: () => { triggerAgyOfficialSync('tray'); }
     },
     {
       label: '识屏同步官方额度 (Ctrl+Shift+U)',
@@ -443,10 +483,19 @@ ipcMain.handle('pet:get-state', async () => {
 });
 
 ipcMain.handle('pet:refresh-now', async () => {
-  await monitor.refreshExternalBalance(true);
+  await Promise.all([
+    monitor.refreshExternalBalance(true),
+    monitor.syncOfficialQuotaViaAgy('manual')
+  ]);
   const st = getFullState();
-  pushStateToRenderer();
+  pushStateToRenderer(true);
   return st;
+});
+
+ipcMain.handle('pet:agy-sync', async () => {
+  const res = await triggerAgyOfficialSync('manual');
+  const st = getFullState();
+  return { ...res, state: st };
 });
 
 ipcMain.handle('pet:save-settings', async (_evt, patch) => {
@@ -531,9 +580,25 @@ app.whenReady().then(() => {
     pushStateToRenderer();
   });
 
+  // Immediate official `agy` CLI sync on startup + automatic 90s refresh (and instant re-sync when a reset window rolls over!)
+  triggerAgyOfficialSync('startup');
+  agySyncTimer = setInterval(() => {
+    triggerAgyOfficialSync('periodic');
+  }, 90000);
+
   pollTimer = setInterval(async () => {
     if (agentStatus.state === 'done' && Date.now() - agentStatus.lastEventTs > 15000) {
       agentStatus = { ...agentStatus, state: 'idle', label: '待命中' };
+    }
+    // If an official reset timestamp just elapsed, refresh from `agy` right away so 100% reset shows promptly!
+    const oq = monitor.officialQuota;
+    const now = Date.now();
+    if (oq && !monitor.agySyncBusy && (now - (oq.fetchedAt || 0) > 12000)) {
+      const r5 = oq.gemini5h?.resetAt;
+      const rw = oq.geminiWeekly?.resetAt;
+      if ((r5 && r5 <= now && oq.gemini5h.remPct < 100) || (rw && rw <= now && oq.geminiWeekly.remPct < 100)) {
+        triggerAgyOfficialSync('reset-rollover');
+      }
     }
     await monitor.refreshExternalBalance(false);
     pushStateToRenderer(false);
@@ -543,6 +608,8 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   try { globalShortcut.unregisterAll(); } catch (_) {}
   if (pollTimer) clearInterval(pollTimer);
+  if (agySyncTimer) clearInterval(agySyncTimer);
+  if (postDoneAgyTimer) clearTimeout(postDoneAgyTimer);
   if (hostWatchTimer) clearInterval(hostWatchTimer);
   if (hookServer) {
     try { hookServer.close(); } catch (_) {}

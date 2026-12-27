@@ -26,5 +26,5 @@ No proprietary code, credentials, images, GIFs, or upstream audio files from tho
 ## 3. Privacy & Non-Invasive Boundaries / 隐私与不侵入边界
 
 - Does **not** modify Antigravity application binaries or inject code into Antigravity.
-- Does **not** probe or scrape undocumented private local/cloud Antigravity RPC endpoints.
+- Does **not** probe or scrape undocumented private local/cloud Antigravity RPC endpoints. Official live quota sync exclusively invokes Google's documented `agy -p "/usage" --output-format json` CLI (`num_turns: 0`, `total_tokens: 0`).
 - Excludes personal settings (`user-settings.json`), API keys, local transcripts, and `node_modules/` from Git and public release archives.

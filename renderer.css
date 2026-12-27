@@ -427,6 +427,10 @@ html, body {
   white-space: nowrap;
 }
 
+.tb-sub.ctx-warn {
+  color: #ea580c;
+}
+
 .tb-footer {
   display: inline-flex;
   align-items: center;
@@ -715,6 +719,13 @@ html, body {
   font-weight: 500;
 }
 
+.tag-est.live {
+  background: rgba(52, 211, 153, 0.22);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  font-weight: 700;
+}
+
 .quota-pct {
   font-weight: 700;
   color: #fde68a;
@@ -747,6 +758,24 @@ html, body {
   font-size: 10.5px;
   color: #9e9ac7;
   margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(129, 140, 248, 0.12);
+  border: 1px solid rgba(129, 140, 248, 0.32);
+  border-radius: 10px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.tp-val {
+  font-size: 11px;
+  font-weight: 700;
+  color: #c7d2fe;
   font-variant-numeric: tabular-nums;
 }
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] - 2026-12-27
+
+### Added
+- **3 Switchable Mascot Skins**: Added `prism` (**炫彩哈基米 1:1 趴桌版**, `assets/gemini_pet_prism.png`, head-matched at `130% × 130%`) and `eunuch` (**公公哈基米**, `assets/gemini_pet_eunuch.png`, head-matched at `144% × 116%`) alongside `classic` (**原版星猫娘**), with instant switching in Settings and zero clipping across Win32 `setShape` regions.
+- **Task-Done Eunuch Transformation & Floating 3D Comic Lettering**: Optional toggle (`eunuchOnDone`) that transforms the pet into Eunuch Hajimi upon Antigravity task completion and pops a standalone 3D arched comic headline (`assets/banner_yonghu_yingming.png`, 「用戶英明！」) paired with a matching arched 3D SVG subtitle (no speech bubble; never mirrors backwards on left-edge docking; auto-reverts after ~7.4s or on click).
+- **Offline Windows OCR Usage Calibration (`scripts/ocr_usage.ps1`)**:
+  - Supports **Global Hotkey `Ctrl+Shift+U`**, **3-second delayed screen sync (`⌖`)**, and **Clipboard screenshot paste (`Ctrl+V`)** via local `Windows.Media.Ocr` (zero cloud upload).
+  - Compatible with both English and Chinese Antigravity Usage UIs (`剩余 XX%`), with multi-language fallback (`en-GB`) to avoid percentage misreads.
+  - Gemini-pool weighted compute tracking after anchoring official quotas.
+- **Active-Session Context Remaining Bar**: Real-time context usage & remaining capacity meter in the Overview tab with automatic per-model limit mapping, custom override (`K`), and `≥ 80%` `/compact` warning state.
+- **README 3-Skin Visual Showcase**: Added `docs/images/skins_showcase.png` and updated bilingual docs (`README.md`, `README_EN.md`, `PROVENANCE.md`, `RELEASE_NOTES.md`).
+
+### Changed & Fixed
+- Expanded and refined the Gemini / Hajimi / Eunuch quote banks.
+- Fixed trailing backslash quote escaping and unescaped ampersands in Windows `.cmd` launchers.
+- Fixed `setShape` window clipping during 3D banner pop-in animations (`scale(0.45)`) and oversized skin transitions/resizing.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

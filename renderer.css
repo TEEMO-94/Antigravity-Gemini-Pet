@@ -84,6 +84,112 @@ html, body {
   display: block;
 }
 
+/* Head-matched sizing for 1:1 prism skin (keeps head & ears 1:1 with classic & eunuch while ahoge/paws/tail stay unclipped!) */
+.pet-wrap.skin-prism .pet-img {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 130%;
+  height: 130%;
+  max-width: none;
+}
+
+#stage.side-left .pet-wrap.skin-prism .pet-img {
+  right: auto;
+  left: 0;
+}
+
+/* Head-matched sizing for wide/tall eunuch skin (keeps head & eyes 1:1 with classic bust while whisk/hat/tail stay unclipped!) */
+.pet-wrap.skin-eunuch .pet-img {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 144%;
+  height: 116%;
+  max-width: none;
+}
+
+#stage.side-left .pet-wrap.skin-eunuch .pet-img {
+  right: auto;
+  left: 0;
+}
+
+/* Adjust head-patting hand & dizzy sparks height for taller 130% prism ahoge */
+.pet-wrap.skin-prism .rua-hand {
+  top: -38%;
+}
+.pet-wrap.skin-prism .dizzy-fx {
+  inset: -30% -14% auto -14%;
+}
+
+/* Floating 3D arched comic banner ("用戶英明！" + matching 3D subtitle) — standalone so left-edge never mirrors! */
+.eunuch-banner {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 12;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.eunuch-banner-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(24, 14, 38, 0.34));
+}
+
+.eunuch-sub-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: -3.5%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(24, 14, 38, 0.34));
+}
+
+.eunuch-sub-text {
+  font-family: "Noto Sans SC Black", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 52px;
+  font-weight: 900;
+  letter-spacing: 2px;
+}
+
+.eunuch-sub-depth {
+  fill: #572434;
+  stroke: #572434;
+  stroke-width: 16;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.eunuch-sub-main {
+  fill: url(#eunuchSubFill);
+  stroke: #572434;
+  stroke-width: 15;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  paint-order: stroke fill;
+}
+
+.eunuch-sub-gloss {
+  fill: url(#eunuchSubGloss);
+  stroke: none;
+}
+
+.eunuch-banner.pop {
+  animation:
+    bannerPop 0.44s cubic-bezier(0.22, 1.48, 0.36, 1) forwards,
+    bannerBob 2.0s ease-in-out 0.44s infinite;
+}
+
 /* When docked/placed on left half of screen (bubble opens right), mirror character to face right! */
 #stage.side-left .pet-img {
   transform: scaleX(-1);
@@ -615,6 +721,10 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+.quota-pct.warn {
+  color: #fb923c;
+}
+
 .bar-track {
   height: 7px;
   background: rgba(255, 255, 255, 0.1);
@@ -630,6 +740,8 @@ html, body {
 
 .bar-pink { background: linear-gradient(90deg, #ec4899, #a855f7); }
 .bar-gold { background: linear-gradient(90deg, #f59e0b, #fde047); }
+.bar-cyan { background: linear-gradient(90deg, #38bdf8, #818cf8); }
+.bar-warn { background: linear-gradient(90deg, #f97316, #ef4444); }
 
 .quota-sub {
   font-size: 10.5px;
@@ -759,6 +871,22 @@ html, body {
   margin-bottom: 8px;
 }
 
+.ocr-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.ocr-hint {
+  font-size: 10px;
+  color: #b4b0dc;
+  line-height: 1.35;
+  margin-bottom: 6px;
+}
+
+.ocr-hint.ok { color: #6ee7b7; }
+.ocr-hint.err { color: #fda4af; }
+
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -886,4 +1014,16 @@ html, body {
 @keyframes shimmerGrad {
   0% { background-position: 0% 50%; }
   100% { background-position: 200% 50%; }
+}
+
+@keyframes bannerPop {
+  0%   { opacity: 0; transform: translateY(16px) scale(0.45) rotate(-5deg); }
+  58%  { opacity: 1; transform: translateY(-6px) scale(1.08) rotate(1.8deg); }
+  80%  { opacity: 1; transform: translateY(2px) scale(0.97) rotate(-0.8deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+}
+
+@keyframes bannerBob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50%      { transform: translateY(-4px) rotate(1deg); }
 }

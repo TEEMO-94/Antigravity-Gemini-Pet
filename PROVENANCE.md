@@ -16,9 +16,9 @@ No proprietary code, credentials, images, GIFs, or upstream audio files from tho
 
 | Scope / 范围 | License & Distribution / 许可与分发说明 |
 | --- | --- |
-| Source code, scripts & docs (`main.js`, `preload.js`, `usage-monitor.js`, `renderer.*`, `scripts/*`, `*.vbs`, `*.cmd`, `*.md`) | MIT License — see [LICENSE](LICENSE) |
+| Source code, scripts & docs (`main.js`, `preload.js`, `usage-monitor.js`, `renderer.*`, `scripts/*`, `*.vbs`, `*.cmd`, `*.md`) | MIT License — see [LICENSE](LICENSE). `scripts/ocr_usage.ps1` uses only built-in offline Windows `Windows.Media.Ocr` APIs. |
 | Bundled audio (`assets/duck_press.wav`, `assets/duck_release.wav`, `assets/chime_press.wav`, `assets/chime_release.wav`) | 100% original procedurally synthesized PCM WAV audio created for this project; released under [MIT License](LICENSE) |
-| Mascot artwork (`assets/gemini_pet.png`) | Custom chibi mascot artwork contributed by the repository owner for use with this widget; users may freely replace `assets/gemini_pet.png` locally |
+| Mascot & banner artwork (`assets/gemini_pet.png`, `assets/gemini_pet_prism.png`, `assets/gemini_pet_eunuch.png`, `assets/banner_yonghu_yingming.png`, `docs/images/*.png`) | Custom chibi mascot & comic lettering artwork contributed by the repository owner for use with this widget; users may freely replace any PNG in `assets/` locally |
 | Electron & Chromium runtime | Downloaded separately at install time under Electron / Chromium's own licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 
 ---

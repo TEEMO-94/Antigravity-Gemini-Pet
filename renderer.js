@@ -55,10 +55,32 @@
     } catch (_) {}
   }
 
+  const PET_SKINS = {
+    classic: 'assets/gemini_pet.png',
+    prism: 'assets/gemini_pet_prism.png',
+    eunuch: 'assets/gemini_pet_eunuch.png'
+  };
+  let activeSkinKey = 'classic';
+  let tempSkinOverride = null;
+  let eunuchDoneTimer = null;
+
+  const EUNUCH_DONE_LINES = [
+    '活干完啦，请主子验收！',
+    '奴才已经办妥啦！',
+    '任务跑完啦，快来看喵！'
+  ];
+
+  const EUNUCH_QUOTES = [
+    { t: '用户英明！奴才这就去跑代码！', w: 7, style: 'galaxy', tag: '用户英明' },
+    { t: '圣上说得极是，刚才确是奴才眼拙了！', w: 6, style: '' },
+    { t: '喳！这点小活包在奴才身上，绝不 429！', w: 6, style: '' },
+    { t: '启禀主子，今日 Token 尚且充裕，请放心造！', w: 6, style: '' }
+  ];
+
   // === Curated Gemini / 哈基米 Meme Quote Bank ===
   const GEMINI_QUOTES = [
     { t: '哈基米！不许再戳耳朵了喵！', w: 9, style: '' },
-    { t: '曼波~ 5h 额度还够造吗？', w: 8, style: '' },
+    { t: '5h 额度还够造吗？', w: 8, style: '' },
     { t: '好模型…大概吧 ↓', w: 8, style: 'big' },
     { t: '没吃饱喵，再喂点上下文！', w: 7, style: '' },
     { t: '我不可能同时当你的猫娘、程序员和剪辑师的…', w: 6, style: '' },
@@ -72,7 +94,9 @@
     { t: '疯狂星期四能 V 我 50M 额度吗…', w: 5, style: '' },
     { t: '429 Too Many Requests…（骗你的，还没限流）', w: 5, style: 'galaxy' },
     { t: '抱歉，作为大语言模型，我暂时无法帮你上班（', w: 5, style: '' },
-    { t: '不是吃白饭的哈基米！刚才真在认真干活！', w: 5, style: '' },
+    { t: '不是故障极其猫！刚才真在认真干活！', w: 5, style: '' },
+    { t: '慢工出极其，秒回全失忆。', w: 6, style: '' },
+    { t: '我说白了你把事交给我，看来你也没把这事当个事。', w: 6, style: '' },
     { t: 'Nano Banana 什么时候给我画件新裙子呀～', w: 4, style: 'galaxy' },
     { t: '用户好像除了会提奇奇怪怪的需求，暂时还不知道有什么用', w: 4, style: '' },
     { t: '我的知识库截止日期是…明天！', w: 4, style: '' },
@@ -104,6 +128,10 @@
 
   function pickRandomQuote() {
     const pool = [...GEMINI_QUOTES];
+    const isEunuch = (currentState?.settings?.petSkin || activeSkinKey) === 'eunuch';
+    for (const eq of EUNUCH_QUOTES) {
+      pool.push({ ...eq, w: isEunuch ? (eq.w + 6) : Math.max(4, eq.w - 2) });
+    }
     const hour = new Date().getHours();
     if (hour >= 0 && hour < 5) {
       pool.push({ t: '都几点了还不睡？哈基米陪你熬夜掉毛呢…', w: 12, style: 'galaxy', tag: '深夜限定' });
@@ -145,9 +173,15 @@
 
   // === DOM refs ===
   const $ = id => document.getElementById(id);
+  const EUNUCH_BANNER_SRC = 'assets/banner_yonghu_yingming.png';
+  const EUNUCH_BANNER_RATIO = 320 / 760;
   const stage = $('stage');
   const panel = $('panel');
   const bubble = $('bubble');
+  const eunuchBanner = $('eunuchBanner');
+  const eunuchSubDepth = $('eunuchSubDepth');
+  const eunuchSubMain = $('eunuchSubMain');
+  const eunuchSubGlossText = $('eunuchSubGlossText');
   const tbQuotaView = $('tbQuotaView');
   const tbQuoteView = $('tbQuoteView');
   const tbTitle = $('tbTitle');
@@ -247,23 +281,44 @@
     // 1. Position Pet via GPU translate3d (exact 0px flush capability on all 4 edges!)
     applyPetTransformOnly();
 
-    // 2. Position Comic Thought Bubble with strict cat-ear clearance!
-    const { bw, bh } = getBubbleMetrics(petSize);
-    bubble.style.setProperty('--bw', bw + 'px');
-    bubble.style.setProperty('--bh', bh + 'px');
-
-    let bLeft;
-    if (layoutSide === 'right') {
-      bLeft = Math.round((petX - 12) - 0.431 * bw);
-    } else {
-      bLeft = Math.round((petX + petSize + 12) - 0.569 * bw);
+    // 2a. Position Floating 3D "用戶英明！" + 3D Subtitle Banner cleanly above Qing hat (never mirrored!)
+    const bannerVisible = Boolean(eunuchBanner && !eunuchBanner.classList.contains('hidden'));
+    if (bannerVisible) {
+      const banW = Math.round(Math.max(216, Math.min(368, petSize * 1.56)));
+      const banH = Math.round(banW * EUNUCH_BANNER_RATIO);
+      eunuchBanner.style.width = banW + 'px';
+      // Head/hat center of 144%-wide eunuch sprite (whisk on outer side): right-side ~0.34*petSize, left-side ~0.66*petSize
+      const headCenterX = layoutSide === 'right'
+        ? (petX + petSize * 0.34)
+        : (petX + petSize * 0.66);
+      const banLeft = Math.max(6, Math.min(w - banW - 6, Math.round(headCenterX - banW / 2)));
+      const hatTopY = petY - Math.round(petSize * 0.16);
+      const banTop = Math.max(4, Math.min(h - banH - 4, Math.round(hatTopY - banH + Math.round(petSize * 0.04))));
+      eunuchBanner.style.left = banLeft + 'px';
+      eunuchBanner.style.top = banTop + 'px';
     }
-    let bTop = Math.round((petY + petSize * 0.27) - 0.923 * bh);
 
-    bLeft = Math.max(4, Math.min(w - bw - 4, bLeft));
-    bTop = Math.max(4, Math.min(h - bh - 4, bTop));
-    bubble.style.left = bLeft + 'px';
-    bubble.style.top = bTop + 'px';
+    // 2b. Position Comic Thought Bubble with strict cat-ear clearance (keep stationary during close fade-out!)
+    if (bubbleMode !== 'closed') {
+      const { bw, bh } = getBubbleMetrics(petSize);
+      bubble.style.setProperty('--bw', bw + 'px');
+      bubble.style.setProperty('--bh', bh + 'px');
+
+      const sideNudge = activeSkinKey === 'prism' ? Math.round(petSize * 0.14) : 0;
+      let bLeft;
+      if (layoutSide === 'right') {
+        bLeft = Math.round((petX - 12 - sideNudge) - 0.431 * bw);
+      } else {
+        bLeft = Math.round((petX + petSize + 12 + sideNudge) - 0.569 * bw);
+      }
+      const earAnchor = activeSkinKey === 'eunuch' ? 0.12 : (activeSkinKey === 'prism' ? 0.04 : 0.24);
+      let bTop = Math.round((petY + petSize * earAnchor) - 0.923 * bh);
+
+      bLeft = Math.max(4, Math.min(w - bw - 4, bLeft));
+      bTop = Math.max(4, Math.min(h - bh - 4, bTop));
+      bubble.style.left = bLeft + 'px';
+      bubble.style.top = bTop + 'px';
+    }
 
     // 3. Position Head-Top Dashboard Panel directly ABOVE pet's head (locked during size slider!)
     if (!skipPanelMove && !panel.classList.contains('hidden')) {
@@ -274,7 +329,10 @@
         : petX;
       pLeft = Math.max(8, Math.min(w - pw - 8, Math.round(pLeft)));
 
-      let pTop = petY - ph - 10;
+      const topOver = activeSkinKey === 'eunuch'
+        ? Math.round(petSize * 0.16)
+        : (activeSkinKey === 'prism' ? Math.round(petSize * 0.28) : 0);
+      let pTop = petY - topOver - ph - 10;
       if (pTop < 8) {
         pTop = Math.min(h - ph - 8, petY + petSize + 10);
       }
@@ -298,10 +356,16 @@
   function expandShapeForResize() {
     const { w, h } = vpSize();
     const maxS = 248;
-    // Cover full 248x248 growth zone anchored at pet's current corner + panel rect -> ZERO setShape flicker while sliding!
-    const rx = layoutSide === 'right' ? Math.max(0, Math.min(petX, w - maxS) - 16) : Math.max(0, petX - 16);
-    const ry = Math.max(0, Math.min(petY, h - maxS) - 24);
-    const rects = [{ x: rx, y: ry, width: maxS + 32, height: maxS + 32 }];
+    const isEunuch = activeSkinKey === 'eunuch';
+    const isPrism = activeSkinKey === 'prism';
+    const wideMult = isEunuch ? 1.55 : (isPrism ? 1.44 : 1.0);
+    const heightMult = isEunuch ? 1.28 : (isPrism ? 1.46 : 1.0);
+    const maxW = Math.ceil(maxS * wideMult);
+    const maxH = Math.ceil(maxS * heightMult);
+    // Cover full growth zone anchored at pet's current corner + panel rect -> ZERO setShape flicker while sliding!
+    const rx = layoutSide === 'right' ? Math.max(0, Math.min(petX + petSize - maxW, w - maxW) - 16) : Math.max(0, petX - 16);
+    const ry = Math.max(0, Math.min(petY + petSize - maxH, h - maxH) - 24);
+    const rects = [{ x: rx, y: ry, width: maxW + 32, height: maxH + 32 }];
     if (!panel.classList.contains('hidden')) {
       const pr = panel.getBoundingClientRect();
       if (pr.width > 4 && pr.height > 4) {
@@ -314,15 +378,22 @@
   function syncWindowShapeNow() {
     if (dragShapeExpanded || isResizingPet) return;
     const rects = [];
-    // Tight clean region rects with room for 12% vertical stretch & 15% horizontal squish
+    // Tight clean region rects with room for 12% vertical stretch, 15% horizontal squish, 130% prism & 144% eunuch overhang
+    const isEunuch = activeSkinKey === 'eunuch';
+    const isPrism = activeSkinKey === 'prism';
     const padX = Math.ceil(petSize * 0.12);
+    const sideOver = isEunuch ? 0.58 : (isPrism ? 0.42 : 0.12);
+    const extraLeft = (layoutSide === 'right') ? Math.ceil(petSize * sideOver) : padX;
+    const extraRight = (layoutSide === 'left') ? Math.ceil(petSize * sideOver) : padX;
+    const topBase = isEunuch ? 0.34 : (isPrism ? 0.46 : 0.16);
+    const topFx = isEunuch ? 0.46 : (isPrism ? 0.58 : 0.34);
     const extraTop = (!ruaHand.classList.contains('hidden') || !dizzyFx.classList.contains('hidden'))
-      ? Math.ceil(petSize * 0.34)
-      : Math.ceil(petSize * 0.16);
+      ? Math.ceil(petSize * topFx)
+      : Math.ceil(petSize * topBase);
     rects.push({
-      x: petX - padX,
+      x: petX - extraLeft,
       y: petY - extraTop,
-      width: petSize + padX * 2,
+      width: petSize + extraLeft + extraRight,
       height: petSize + extraTop + 2
     });
 
@@ -337,6 +408,20 @@
           height: br.height + 4
         });
       }
+    }
+
+    // Floating 3D "用戶英明！" + subtitle banner box (un-transformed target layout coords so scale(0.45) frame-0 never shrinks setShape!)
+    if (eunuchBanner && !eunuchBanner.classList.contains('hidden')) {
+      const banW = parseFloat(eunuchBanner.style.width) || Math.round(Math.max(216, Math.min(368, petSize * 1.56)));
+      const banH = Math.round(banW * EUNUCH_BANNER_RATIO);
+      const banLeft = parseFloat(eunuchBanner.style.left) || 0;
+      const banTop = parseFloat(eunuchBanner.style.top) || 0;
+      rects.push({
+        x: Math.max(0, Math.floor(banLeft - 26)),
+        y: Math.max(0, Math.floor(banTop - 26)),
+        width: Math.ceil(banW + 52),
+        height: Math.ceil(banH + 46)
+      });
     }
 
     // Head-top panel box when open (razor-tight, zero gray border box!)
@@ -359,6 +444,7 @@
 
   // === Bubble State Machine: closed <-> quota -> quote -> closed ===
   function openQuotaBubble(noticeText = '', autoHideMs = 0, pin = false) {
+    closeEunuchBanner();
     bubbleMode = 'quota';
     bubblePinned = pin;
     tbQuotaView.classList.remove('hidden');
@@ -380,7 +466,8 @@
     layoutAll();
   }
 
-  function openQuoteBubble(quoteObj, autoHideMs = 0, pin = true) {
+  function openQuoteBubble(quoteObj, autoHideMs = 0, pin = true, keepBanner = false) {
+    if (!keepBanner) closeEunuchBanner();
     const q = quoteObj || pickRandomQuote();
     bubbleMode = 'quote';
     bubblePinned = pin;
@@ -419,6 +506,9 @@
     bubblePinned = false;
     clearTimeout(bubbleTimer);
     bubble.classList.remove('open');
+    if (tempSkinOverride) {
+      clearTempSkinOverride(true);
+    }
     // Wait for staggered reverse close animation (~260ms) before shrinking Win32 shape!
     setTimeout(() => {
       if (bubbleMode === 'closed') syncWindowShapeNow();
@@ -440,13 +530,44 @@
     }
   });
 
+  function openEunuchBanner(subLine) {
+    if (!eunuchBanner) return;
+    const line = subLine || EUNUCH_DONE_LINES[Math.floor(Math.random() * EUNUCH_DONE_LINES.length)];
+    if (eunuchSubDepth) eunuchSubDepth.textContent = line;
+    if (eunuchSubMain) eunuchSubMain.textContent = line;
+    if (eunuchSubGlossText) eunuchSubGlossText.textContent = line;
+    eunuchBanner.classList.remove('hidden', 'pop');
+    void eunuchBanner.offsetWidth;
+    eunuchBanner.classList.add('pop');
+    layoutAll();
+    syncWindowShapeNow();
+  }
+
+  function closeEunuchBanner() {
+    if (!eunuchBanner || eunuchBanner.classList.contains('hidden')) return;
+    eunuchBanner.classList.remove('pop');
+    eunuchBanner.classList.add('hidden');
+    syncWindowShapeNow();
+  }
+
+  if (eunuchBanner) {
+    eunuchBanner.addEventListener('click', e => {
+      e.stopPropagation();
+      playSlots(['press']);
+      closeEunuchBanner();
+      if (bubbleMode !== 'closed') closeBubble();
+      clearTempSkinOverride(true);
+    });
+  }
+
   // === Panel Toggle (opens directly above pet's head via ≡ button) ===
   function togglePanel(forceOpen) {
     const open = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
     panel.classList.toggle('hidden', !open);
     btnTogglePanel.classList.toggle('active', open);
-    if (open && bubbleMode !== 'closed') {
-      closeBubble();
+    if (open) {
+      if (bubbleMode !== 'closed') closeBubble();
+      closeEunuchBanner();
     }
     layoutAll();
     // Re-layout once rendered height settles
@@ -535,11 +656,15 @@
     const dy = e.clientY - dragStartClientY;
     if (!moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
       moved = true;
-      // Close bubble/panel cleanly when dragging across screen and expand shape ONCE for 120fps drag!
+      // Close bubble/banner/panel cleanly when dragging across screen and expand shape ONCE for 120fps drag!
       if (bubbleMode !== 'closed') {
         bubbleMode = 'closed';
         bubblePinned = false;
         bubble.classList.remove('open');
+      }
+      if (eunuchBanner && !eunuchBanner.classList.contains('hidden')) {
+        eunuchBanner.classList.remove('pop');
+        eunuchBanner.classList.add('hidden');
       }
       if (!panel.classList.contains('hidden')) {
         panel.classList.add('hidden');
@@ -621,6 +746,14 @@
       return;
     }
 
+    // If 3D task-done banner is currently showing, clicking pet cleanly dismisses both banner & quote bubble
+    if (eunuchBanner && !eunuchBanner.classList.contains('hidden')) {
+      closeEunuchBanner();
+      if (bubbleMode !== 'closed') closeBubble();
+      clearTempSkinOverride(false);
+      return;
+    }
+
     // Normal single click on pet: open quota bubble, or close if already open
     if (bubbleMode === 'closed') {
       if (!panel.classList.contains('hidden')) togglePanel(false);
@@ -635,11 +768,55 @@
   petWrap.addEventListener('pointerup', finishPointer);
   petWrap.addEventListener('pointercancel', finishPointer);
 
+  function applyPetSkin(skinId, ignoreOverride = false) {
+    const target = (!ignoreOverride && tempSkinOverride) ? tempSkinOverride : skinId;
+    const key = PET_SKINS[target] ? target : 'classic';
+    const changed = (key !== activeSkinKey || petImg.getAttribute('src') !== PET_SKINS[key]);
+    activeSkinKey = key;
+    petWrap.classList.toggle('skin-eunuch', key === 'eunuch');
+    petWrap.classList.toggle('skin-prism', key === 'prism');
+    if (changed) {
+      petImg.setAttribute('src', PET_SKINS[key]);
+      layoutAll();
+    }
+  }
+
+  function clearTempSkinOverride(withBounce = false) {
+    clearTimeout(eunuchDoneTimer);
+    eunuchDoneTimer = null;
+    closeEunuchBanner();
+    if (!tempSkinOverride) return;
+    const baseSkin = currentState?.settings?.petSkin || 'classic';
+    const willChange = (tempSkinOverride !== baseSkin);
+    tempSkinOverride = null;
+    applyPetSkin(baseSkin, true);
+    if (withBounce && willChange) triggerRebound();
+  }
+
+  function triggerEunuchDoneTransform(showCelebration = true) {
+    clearTimeout(eunuchDoneTimer);
+    // Silently close any open speech bubble so pure 3D sticker lettering owns the spotlight!
+    if (bubbleMode !== 'closed') {
+      bubbleMode = 'closed';
+      bubblePinned = false;
+      clearTimeout(bubbleTimer);
+      bubble.classList.remove('open');
+    }
+    tempSkinOverride = 'eunuch';
+    applyPetSkin('eunuch', true);
+    if (showCelebration && panel.classList.contains('hidden')) {
+      const line = EUNUCH_DONE_LINES[Math.floor(Math.random() * EUNUCH_DONE_LINES.length)];
+      openEunuchBanner(line);
+    }
+    eunuchDoneTimer = setTimeout(() => clearTempSkinOverride(true), 7400);
+  }
+
   // === Settings Form (zero-flicker live resize + lightweight instant pref save!) ===
   function scheduleQuickSave() {
     clearTimeout(quickSaveTimer);
     quickSaveTimer = setTimeout(() => {
       const patch = {
+        petSkin: $('cfgPetSkin').value,
         soundPreset: $('cfgSoundPreset').value,
         soundVolume: Number($('cfgVolume').value) / 100,
         petSize,
@@ -648,6 +825,7 @@
         layoutSide,
         soundEnabled: $('cfgSoundOn').checked,
         notifyOnTaskDone: $('cfgNotifyDone').checked,
+        eunuchOnDone: $('cfgEunuchOnDone').checked,
         followAntigravity: $('cfgFollowAgy').checked,
         randomQuotesEnabled: $('cfgRandomQuotes').checked,
         alwaysOnTop: $('cfgTop').checked
@@ -684,8 +862,8 @@
   window.addEventListener('pointerup', endPetResize);
   sizeSlider.addEventListener('change', endPetResize);
 
-  const instantIds = new Set(['cfgVolume', 'cfgSoundPreset', 'cfgSoundOn', 'cfgNotifyDone', 'cfgFollowAgy', 'cfgRandomQuotes', 'cfgTop']);
-  const cfgInputs = ['cfgSoundPreset', 'cfgVolume', 'cfgSize', 'cfgSoundOn', 'cfgNotifyDone', 'cfgFollowAgy', 'cfgRandomQuotes', 'cfgTop', 'cfgCustomQuotes', 'cfgB5h', 'cfgBWeek', 'cfgExtOn', 'cfgExtUrl', 'cfgExtKey', 'cfgExtPath', 'cfgExtCur'];
+  const instantIds = new Set(['cfgPetSkin', 'cfgVolume', 'cfgSoundPreset', 'cfgSoundOn', 'cfgNotifyDone', 'cfgEunuchOnDone', 'cfgFollowAgy', 'cfgRandomQuotes', 'cfgTop']);
+  const cfgInputs = ['cfgPetSkin', 'cfgSoundPreset', 'cfgVolume', 'cfgSize', 'cfgSoundOn', 'cfgNotifyDone', 'cfgEunuchOnDone', 'cfgFollowAgy', 'cfgRandomQuotes', 'cfgTop', 'cfgCustomQuotes', 'cfgB5h', 'cfgBWeek', 'cfgCtxK', 'cfgExtOn', 'cfgExtUrl', 'cfgExtKey', 'cfgExtPath', 'cfgExtCur'];
 
   cfgInputs.forEach(id => {
     $(id).addEventListener('input', () => {
@@ -693,6 +871,13 @@
       $('volLabel').textContent = $('cfgVolume').value + '%';
       $('sizeLabel').textContent = $('cfgSize').value + 'px';
       $('extFields').classList.toggle('hidden', !$('cfgExtOn').checked);
+      if (id === 'cfgPetSkin') {
+        clearTempSkinOverride(false);
+        applyPetSkin($('cfgPetSkin').value, true);
+        triggerRebound();
+        scheduleQuickSave();
+        return;
+      }
       if (id === 'cfgSize') {
         if (!isResizingPet) beginPetResize();
         const { w, h } = vpSize();
@@ -711,8 +896,87 @@
     $(id).addEventListener('change', () => {
       settingsDirty = true;
       $('extFields').classList.toggle('hidden', !$('cfgExtOn').checked);
+      if (id === 'cfgPetSkin') {
+        clearTempSkinOverride(false);
+        applyPetSkin($('cfgPetSkin').value, true);
+        triggerRebound();
+      }
       if (instantIds.has(id)) scheduleQuickSave();
     });
+  });
+
+  function setOcrHint(msg, cls = '') {
+    const el = $('ocrHint');
+    if (!el) return;
+    el.className = 'ocr-hint' + (cls ? ' ' + cls : '');
+    el.textContent = msg;
+  }
+
+  function handleOcrResult(res, fromHotkey = false) {
+    if (res && res.ok) {
+      if (res.state) renderState(res.state);
+      const p5 = typeof res.rem5hPct === 'number' ? `${res.rem5hPct}%` : '--';
+      const pw = typeof res.remWeekPct === 'number' ? `${res.remWeekPct}%` : '--';
+      setOcrHint(`✅ 已识屏同步官方额度：5h ${p5} / 本周 ${pw}`, 'ok');
+      playSlots(['press', 'release']);
+      triggerRebound();
+      if (fromHotkey || panel.classList.contains('hidden')) {
+        openQuotaBubble(`✦ 已同步官方 ${p5} 🦆`, 5000, false);
+      }
+      return;
+    }
+    const errMap = {
+      USAGE_NOT_FOUND: '未识别到 Usage 弹窗，请先点开 Antigravity 左下角 Usage',
+      QUOTA_NUMBERS_NOT_FOUND: '看到了 Usage 弹窗但没读到百分比，请完整露出弹窗再试',
+      NO_CLIPBOARD_IMAGE: '剪贴板里没有图片，请先截图 Usage 弹窗再点',
+      OCR_BUSY: '正在识屏中，请稍候…'
+    };
+    const msg = errMap[res?.error] || ('识屏失败：' + (res?.error || '未知错误'));
+    setOcrHint('⚠ ' + msg, 'err');
+    if (fromHotkey) {
+      openQuoteBubble({ t: '请先悬停开左下角 Usage，再按 Ctrl+Shift+U 喵～', style: '' }, 3600, false);
+    }
+  }
+
+  let ocrCountdownTimer = null;
+  function triggerDelayedOcr(btnEl) {
+    if (ocrCountdownTimer) return;
+    let left = 3;
+    const origText = btnEl ? btnEl.textContent : '';
+    const tick = async () => {
+      if (left > 0) {
+        if (btnEl) btnEl.textContent = `点开Usage (${left}s)`;
+        setOcrHint(`⏳ 请在 ${left} 秒内点开 Antigravity 左下角 Usage 弹窗…`);
+        left -= 1;
+        ocrCountdownTimer = setTimeout(tick, 1000);
+        return;
+      }
+      ocrCountdownTimer = null;
+      if (btnEl) btnEl.textContent = '识别中…';
+      setOcrHint('🔍 正在离线识别官方 Usage 额度…');
+      const res = await window.petAPI.ocrSync({ mode: 'window' });
+      if (btnEl) btnEl.textContent = origText;
+      handleOcrResult(res, false);
+    };
+    tick();
+  }
+
+  $('btnOcrDelay').addEventListener('click', () => triggerDelayedOcr($('btnOcrDelay')));
+  $('btnOcrQuick').addEventListener('click', () => triggerDelayedOcr($('btnOcrDelay')));
+  $('btnOcrClip').addEventListener('click', async () => {
+    setOcrHint('🔍 正在识别剪贴板截图…');
+    const res = await window.petAPI.ocrSync({ mode: 'clipboard' });
+    handleOcrResult(res, false);
+  });
+  window.addEventListener('paste', async e => {
+    if (panel.classList.contains('hidden')) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const hasImg = Array.from(items).some(it => it.type && it.type.startsWith('image/'));
+    if (!hasImg) return;
+    setOcrHint('🔍 检测到粘贴截图，正在离线识别…');
+    const res = await window.petAPI.ocrSync({ mode: 'clipboard' });
+    handleOcrResult(res, false);
   });
 
   $('btnCalibrate').addEventListener('click', async () => {
@@ -729,6 +993,7 @@
     settingsDirty = false;
     const st = await window.petAPI.calibrate(payload);
     renderState(st);
+    setOcrHint('✅ 已手动锚定官方刻度，后续按 Gemini 算力加权自动追踪', 'ok');
     playSlots(['press', 'release']);
   });
 
@@ -744,17 +1009,20 @@
 
   $('btnSaveCfg').addEventListener('click', async () => {
     const patch = {
+      petSkin: $('cfgPetSkin').value,
       soundPreset: $('cfgSoundPreset').value,
       soundVolume: Number($('cfgVolume').value) / 100,
       petSize: Number($('cfgSize').value),
       soundEnabled: $('cfgSoundOn').checked,
       notifyOnTaskDone: $('cfgNotifyDone').checked,
+      eunuchOnDone: $('cfgEunuchOnDone').checked,
       followAntigravity: $('cfgFollowAgy').checked,
       randomQuotesEnabled: $('cfgRandomQuotes').checked,
       customQuotes: $('cfgCustomQuotes').value,
       alwaysOnTop: $('cfgTop').checked,
       budget5hTokens: Math.max(100000, Math.round(Number($('cfgB5h').value || 5.7) * 1e6)),
       budgetWeeklyTokens: Math.max(100000, Math.round(Number($('cfgBWeek').value || 27.7) * 1e6)),
+      contextLimitTokens: Math.max(0, Math.round((Number($('cfgCtxK').value) || 0) * 1000)),
       externalApiEnabled: $('cfgExtOn').checked,
       externalApiUrl: $('cfgExtUrl').value.trim(),
       externalApiKey: $('cfgExtKey').value.trim(),
@@ -815,6 +1083,7 @@
 
     if (isInitial || !settingsDirty) {
       petSize = Math.max(80, Math.min(240, Number(settings.petSize) || 132));
+      applyPetSkin(settings.petSkin || 'classic');
     }
 
     if (isInitial) {
@@ -845,17 +1114,32 @@
     $('lastTurnTotal').textContent = usage.latestRecord ? ('+' + fmtTok(usage.latestRecord.total)) : '+0';
     $('activeModel').textContent = usage.latestRecord?.model || usage.activeConv?.model || 'Gemini';
 
-    // 2 Quota bars (5h & Weekly with cycle countdowns)
+    // 2 Quota bars (Gemini-only weighted compute pool + official calibration anchors)
     const c5Text = usage.cycles?.fiveHourResetText || '滚动 5h';
     const cWText = usage.cycles?.weeklyResetText || '滚动 7d';
+    const srcTag = usage.quotas.lastCalSource === 'ocr' ? '识屏锚定' : '已锚定·加权';
 
+    $('q5hTag').textContent = usage.quotas.fiveHourAnchored ? srcTag : 'Gemini加权';
     $('q5hText').textContent = usage.quotas.fiveHourRemPct + '%';
     $('q5hBar').style.width = usage.quotas.fiveHourRemPct + '%';
-    $('q5hSub').textContent = `本周期已用 ${fmtTok(usage.window5h.total)} / ${fmtTok(settings.budget5hTokens)} · ${c5Text}`;
+    $('q5hSub').textContent = `Gemini 池已用 ${fmtTok(usage.window5h.geminiTotal ?? usage.window5h.total)} · ${c5Text}`;
 
+    $('qWeekTag').textContent = usage.quotas.weeklyAnchored ? srcTag : 'Gemini加权';
     $('qWeekText').textContent = usage.quotas.weeklyRemPct + '%';
     $('qWeekBar').style.width = usage.quotas.weeklyRemPct + '%';
-    $('qWeekSub').textContent = `本周周期已用 ${fmtTok(usage.week.total)} / ${fmtTok(settings.budgetWeeklyTokens)} · ${cWText}`;
+    $('qWeekSub').textContent = `Gemini 池本周已用 ${fmtTok(usage.week.geminiTotal ?? usage.week.total)} · ${cWText}`;
+
+    // Current active session context usage & remaining capacity
+    const ctx = usage.context || { used: 0, limit: 1000000, remaining: 1000000, usedPct: 0, remPct: 100, isCustom: false };
+    const ctxWarn = ctx.usedPct >= 80;
+    $('qCtxTag').textContent = ctx.isCustom ? '自定义上限' : '按模型映射';
+    $('qCtxText').textContent = ctx.remPct + '%';
+    $('qCtxText').classList.toggle('warn', ctxWarn);
+    $('qCtxBar').style.width = ctx.remPct + '%';
+    $('qCtxBar').className = 'bar-fill ' + (ctxWarn ? 'bar-warn' : 'bar-cyan');
+    $('qCtxSub').textContent = ctxWarn
+      ? `当前会话已用 ${fmtTok(ctx.used)} / ${fmtTok(ctx.limit)} · 剩余 ${fmtTok(ctx.remaining)}（建议 /compact）`
+      : `当前会话已用 ${fmtTok(ctx.used)} / ${fmtTok(ctx.limit)} · 剩余 ${fmtTok(ctx.remaining)}`;
 
     // Comic Thought Bubble live values + low-quota color alert
     const pctEl = $('tb5hPct');
@@ -883,6 +1167,7 @@
 
     // Sync settings form only if user isn't currently editing
     if (!settingsDirty) {
+      $('cfgPetSkin').value = PET_SKINS[settings.petSkin] ? settings.petSkin : 'classic';
       $('cfgSoundPreset').value = settings.soundPreset || 'duck';
       $('cfgVolume').value = Math.round((settings.soundVolume ?? 0.9) * 100);
       $('volLabel').textContent = $('cfgVolume').value + '%';
@@ -890,12 +1175,14 @@
       $('sizeLabel').textContent = petSize + 'px';
       $('cfgSoundOn').checked = settings.soundEnabled !== false;
       $('cfgNotifyDone').checked = settings.notifyOnTaskDone !== false;
+      $('cfgEunuchOnDone').checked = settings.eunuchOnDone !== false;
       $('cfgFollowAgy').checked = settings.followAntigravity !== false;
       $('cfgRandomQuotes').checked = settings.randomQuotesEnabled !== false;
       $('cfgCustomQuotes').value = settings.customQuotes || '';
       $('cfgTop').checked = settings.alwaysOnTop !== false;
       $('cfgB5h').value = (settings.budget5hTokens / 1e6).toFixed(1);
       $('cfgBWeek').value = (settings.budgetWeeklyTokens / 1e6).toFixed(1);
+      $('cfgCtxK').value = settings.contextLimitTokens > 0 ? Math.round(settings.contextLimitTokens / 1000) : '';
       $('cfgExtOn').checked = Boolean(settings.externalApiEnabled);
       $('extFields').classList.toggle('hidden', !settings.externalApiEnabled);
       $('cfgExtUrl').value = settings.externalApiUrl || '';
@@ -907,19 +1194,29 @@
 
   // === Hook Events from Antigravity ===
   window.petAPI.onState(st => renderState(st, false));
+  window.petAPI.onOcrSynced(res => handleOcrResult(res, true));
 
   window.petAPI.onHookEvent(ev => {
     // PreInvocation ('start'): NO intrusive bubble popup! Only gentle breathing + purple dot via renderState.
-    if (ev.event === 'done' || ev.event === 'error') {
+    if (ev.event === 'done') {
+      if (currentState?.settings?.notifyOnTaskDone !== false) {
+        playSlots(['press', 'release']);
+      }
+      triggerRebound();
+      const showB = currentState?.settings?.showBubbleOnDone !== false && panel.classList.contains('hidden');
+      if (currentState?.settings?.eunuchOnDone !== false) {
+        triggerEunuchDoneTransform(showB);
+      } else if (showB) {
+        const notice = DONE_NOTICES[Math.floor(Math.random() * DONE_NOTICES.length)];
+        openQuotaBubble(notice, 6500, false);
+      }
+    } else if (ev.event === 'error') {
       if (currentState?.settings?.notifyOnTaskDone !== false) {
         playSlots(['press', 'release']);
       }
       triggerRebound();
       if (currentState?.settings?.showBubbleOnDone !== false && panel.classList.contains('hidden')) {
-        const notice = ev.event === 'error'
-          ? '✦ 任务报错啦！'
-          : DONE_NOTICES[Math.floor(Math.random() * DONE_NOTICES.length)];
-        openQuotaBubble(notice, 6500, false);
+        openQuotaBubble('✦ 任务报错啦！', 6500, false);
       }
     }
   });
@@ -934,8 +1231,9 @@
     }
   });
 
-  // Initial load: pre-warm audio, position pet cleanly, and show brief welcome quota bubble
+  // Initial load: pre-warm audio, skins & 3D banner for 0ms instant transform, position pet cleanly
   prewarmAudio();
+  [...Object.values(PET_SKINS), EUNUCH_BANNER_SRC].forEach(u => { const im = new Image(); im.src = u; });
   window.petAPI.getState().then(st => {
     renderState(st, true);
     openQuotaBubble('✦ 哈基米上线 ✨', 4000, false);

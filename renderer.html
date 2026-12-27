@@ -18,6 +18,7 @@
             <span id="statusBadge" class="status-badge idle">待命中</span>
           </div>
           <div class="header-actions">
+            <button id="btnOcrQuick" class="icon-btn" title="识屏同步官方额度（点后3秒内打开左下角Usage，或直接按 Ctrl+Shift+U）">⌖</button>
             <button id="btnRefresh" class="icon-btn" title="立即刷新">↻</button>
             <button id="btnClosePanel" class="icon-btn" title="收起面板">×</button>
           </div>
@@ -52,20 +53,29 @@
 
           <div class="quota-block">
             <div class="quota-head">
-              <span>5h 额度剩余 <small class="tag-est">校准估算</small></span>
+              <span>5h 额度剩余 <small id="q5hTag" class="tag-est">Gemini加权</small></span>
               <span id="q5hText" class="quota-pct">100%</span>
             </div>
             <div class="bar-track"><div id="q5hBar" class="bar-fill bar-pink" style="width: 100%"></div></div>
-            <div class="quota-sub" id="q5hSub">本周期已用 0 · 刷新中</div>
+            <div class="quota-sub" id="q5hSub">Gemini 池已用 0 · 刷新中</div>
           </div>
 
           <div class="quota-block">
             <div class="quota-head">
-              <span>本周额度剩余 <small class="tag-est">校准估算</small></span>
+              <span>本周额度剩余 <small id="qWeekTag" class="tag-est">Gemini加权</small></span>
               <span id="qWeekText" class="quota-pct">100%</span>
             </div>
             <div class="bar-track"><div id="qWeekBar" class="bar-fill bar-gold" style="width: 100%"></div></div>
-            <div class="quota-sub" id="qWeekSub">本周周期已用 0 · 刷新中</div>
+            <div class="quota-sub" id="qWeekSub">Gemini 池本周已用 0 · 刷新中</div>
+          </div>
+
+          <div class="quota-block">
+            <div class="quota-head">
+              <span>当前上下文剩余 <small id="qCtxTag" class="tag-est">按模型映射</small></span>
+              <span id="qCtxText" class="quota-pct">100%</span>
+            </div>
+            <div class="bar-track"><div id="qCtxBar" class="bar-fill bar-cyan" style="width: 100%"></div></div>
+            <div class="quota-sub" id="qCtxSub">当前会话已用 0 / 1.00M · 剩余 1.00M</div>
           </div>
 
           <div id="extBalanceCard" class="ext-card hidden">
@@ -90,6 +100,14 @@
         <!-- Tab 3: Settings -->
         <div id="tab-settings" class="tab-body">
           <div class="form-row">
+            <label>桌宠皮肤</label>
+            <select id="cfgPetSkin">
+              <option value="classic">原版星猫娘</option>
+              <option value="prism">炫彩哈基米（趴桌 1:1 版）</option>
+              <option value="eunuch">公公哈基米（用户英明版）</option>
+            </select>
+          </div>
+          <div class="form-row">
             <label>音效组</label>
             <select id="cfgSoundPreset">
               <option value="duck">小黄鸭（原创 MIT 捏捏声）</option>
@@ -107,6 +125,7 @@
           <div class="form-checks">
             <label><input id="cfgSoundOn" type="checkbox" checked /> 启用音效</label>
             <label><input id="cfgNotifyDone" type="checkbox" checked /> 任务完成自动响小黄鸭</label>
+            <label><input id="cfgEunuchOnDone" type="checkbox" checked /> 任务完成变身公公弹「用户英明！」立体字</label>
             <label><input id="cfgFollowAgy" type="checkbox" checked /> 跟随 Antigravity 同启同关</label>
             <label><input id="cfgRandomQuotes" type="checkbox" checked /> 点击气泡抽随机 Gemini 梗</label>
             <label><input id="cfgTop" type="checkbox" checked /> 始终置顶</label>
@@ -115,8 +134,13 @@
           <div class="section-title" style="margin-top:8px;">自定义语录箱（一行一句，混入气泡抽梗池）</div>
           <textarea id="cfgCustomQuotes" class="quotes-box" rows="3" placeholder="例如：&#10;哈基米今天也在努力搬砖喵～&#10;记得喝水！别光盯着终端看啦"></textarea>
 
-          <div class="section-title" style="margin-top:8px;">对照官方 Usage 一键校准（填你当前看到的数字）</div>
+          <div class="section-title" style="margin-top:8px;">对照官方 Usage 一键校准（支持离线识屏 / 快捷键）</div>
           <div class="cal-box">
+            <div class="ocr-row">
+              <button id="btnOcrDelay" class="btn primary" style="flex:1;">✦ 3秒识屏同步</button>
+              <button id="btnOcrClip" class="btn secondary" style="flex:1;">📋 粘贴截图同步</button>
+            </div>
+            <div id="ocrHint" class="ocr-hint">悬停开左下角 Usage 后按 <b>Ctrl+Shift+U</b> 即刻秒同步（不关弹窗）</div>
             <div class="cal-grid">
               <div>
                 <small>5h 剩余 %</small>
@@ -138,15 +162,19 @@
             <button id="btnCalibrate" class="btn secondary" style="width:100%;margin-top:6px;">一键同步校准官方刻度 ✦</button>
           </div>
 
-          <div class="section-title" style="margin-top:8px;">周期预算上限（单位：M 百万 Token，校准会自动算）</div>
-          <div class="budget-grid budget-grid-2">
+          <div class="section-title" style="margin-top:8px;">周期预算 & 上下文上限（5h/周为 M，上下文为 K，0=自动）</div>
+          <div class="budget-grid">
             <div>
-              <small>5 小时窗口</small>
+              <small>5 小时窗口(M)</small>
               <input id="cfgB5h" type="number" step="0.5" min="0.1" value="5.7" />
             </div>
             <div>
-              <small>本周周期</small>
+              <small>本周周期(M)</small>
               <input id="cfgBWeek" type="number" step="1" min="1" value="27.7" />
+            </div>
+            <div>
+              <small>上下文上限(K)</small>
+              <input id="cfgCtxK" type="number" step="50" min="0" placeholder="0=自动" />
             </div>
           </div>
 
@@ -206,6 +234,41 @@
         <div id="tbQuoteTag" class="tb-quote-tag hidden">SSR 彩蛋</div>
         <div id="tbQuoteText" class="tb-quote-text">哈基米待命中喵～</div>
       </div>
+    </div>
+
+    <!-- 3D Arched Comic Banner ("用戶英明！" + matching 3D arched subtitle, ZERO speech bubble!) -->
+    <div id="eunuchBanner" class="eunuch-banner hidden" title="点击收起">
+      <img class="eunuch-banner-img" src="assets/banner_yonghu_yingming.png" alt="用户英明！" draggable="false" />
+      <svg id="eunuchSubSvg" class="eunuch-sub-svg" viewBox="0 0 760 112" aria-hidden="true">
+        <defs>
+          <linearGradient id="eunuchSubFill" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FFEE88" />
+            <stop offset="48%" stop-color="#FFC278" />
+            <stop offset="100%" stop-color="#FF888C" />
+          </linearGradient>
+          <linearGradient id="eunuchSubGloss" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#FFFDF2" stop-opacity="0.72" />
+            <stop offset="48%" stop-color="#FFFDF2" stop-opacity="0" />
+            <stop offset="100%" stop-color="#FF6B7B" stop-opacity="0.14" />
+          </linearGradient>
+          <path id="eunuchSubArc" d="M 44,82 Q 380,48 716,82" fill="none" />
+        </defs>
+        <!-- Tiny matching golden 4-point sparkles flanking the 3D subtitle -->
+        <path d="M 24,55 Q 26,67 37,69 Q 26,71 24,83 Q 22,71 11,69 Q 22,67 24,55 Z" fill="#FFE675" stroke="#9B5854" stroke-width="3.2" stroke-linejoin="round" />
+        <path d="M 736,55 Q 738,67 749,69 Q 738,71 736,83 Q 734,71 723,69 Q 734,67 736,55 Z" fill="#FFE675" stroke="#9B5854" stroke-width="3.2" stroke-linejoin="round" />
+        <!-- Layer 1: Chunky 3D dark-plum extrusion shadow (+5.5px down) -->
+        <text class="eunuch-sub-text eunuch-sub-depth" text-anchor="middle" transform="translate(0, 5.5)">
+          <textPath id="eunuchSubDepth" href="#eunuchSubArc" startOffset="50%">活干完啦，请主子验收！</textPath>
+        </text>
+        <!-- Layer 2: Crisp thick dark-plum outline + yellow-to-coral gradient fill -->
+        <text class="eunuch-sub-text eunuch-sub-main" text-anchor="middle">
+          <textPath id="eunuchSubMain" href="#eunuchSubArc" startOffset="50%">活干完啦，请主子验收！</textPath>
+        </text>
+        <!-- Layer 3: Glossy top-edge candy sheen -->
+        <text class="eunuch-sub-text eunuch-sub-gloss" text-anchor="middle">
+          <textPath id="eunuchSubGlossText" href="#eunuchSubArc" startOffset="50%">活干完啦，请主子验收！</textPath>
+        </text>
+      </svg>
     </div>
 
     <!-- Chibi Gemini-chan Anchor (4 decoupled GPU transform layers: pos -> squish/rebound -> breath -> mirror) -->

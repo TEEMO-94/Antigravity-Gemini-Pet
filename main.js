@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, globalShortcut, desktopCapturer } = require('electron');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
@@ -162,7 +162,12 @@ function stateDigest(st) {
     st.usage.today.total,
     st.usage.today.calls,
     st.usage.window5h.total,
+    st.usage.window5h.geminiUnits,
     st.usage.week.total,
+    st.usage.week.geminiUnits,
+    st.usage.quotas?.fiveHourRemPct,
+    st.usage.quotas?.weeklyRemPct,
+    st.usage.context?.used,
     st.usage.conversationCount,
     st.usage.cycles?.fiveHourResetText,
     st.usage.cycles?.weeklyResetText,
@@ -170,6 +175,101 @@ function stateDigest(st) {
     st.agentStatus.state,
     st.agentStatus.lastEventTs
   ]);
+}
+
+let ocrBusy = false;
+async function captureScreenPngBase64() {
+  const disp = screen.getPrimaryDisplay();
+  const sf = disp.scaleFactor || 1;
+  const physW = Math.round(disp.size.width * sf);
+  const physH = Math.round(disp.size.height * sf);
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: physW, height: physH }
+  });
+  if (!sources || !sources.length) return null;
+  let thumb = sources[0].thumbnail;
+  if (!thumb || thumb.isEmpty()) return null;
+  const sz = thumb.getSize();
+  // Keep top 88% (only trim titlebar area) so non-maximized / tall Usage popovers are never clipped
+  if (sz.height > 400) {
+    const cropY = Math.floor(sz.height * 0.12);
+    thumb = thumb.crop({ x: 0, y: cropY, width: sz.width, height: sz.height - cropY });
+  }
+  return thumb.toPNG().toString('base64');
+}
+
+async function runUsageOcr(mode = 'window', notifyUi = false) {
+  if (process.platform !== 'win32') return { ok: false, error: 'WIN32_ONLY' };
+  if (ocrBusy) return { ok: false, error: 'OCR_BUSY' };
+  const psScript = path.join(__dirname, 'scripts', 'ocr_usage.ps1');
+  if (!fs.existsSync(psScript)) return { ok: false, error: 'SCRIPT_MISSING' };
+
+  ocrBusy = true;
+  let stdinPayload = null;
+  let psMode = mode === 'clipboard' ? 'clipboard' : 'stdin';
+  if (psMode === 'stdin') {
+    try {
+      // Instant (~25ms) in-memory desktop snapshot BEFORE hover menu can ever close!
+      stdinPayload = await captureScreenPngBase64();
+    } catch (_) {
+      stdinPayload = null;
+    }
+    if (!stdinPayload) psMode = 'window';
+  }
+
+  return await new Promise(resolve => {
+    const child = execFile(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', psScript, '-Mode', psMode],
+      { windowsHide: true, timeout: 15000, maxBuffer: 2 * 1024 * 1024 },
+      (err, stdout) => {
+        ocrBusy = false;
+        let parsed = null;
+        try {
+          const lines = String(stdout || '').trim().split(/\r?\n/).filter(Boolean);
+          const jsonLine = lines.reverse().find(l => l.trim().startsWith('{'));
+          if (jsonLine) parsed = JSON.parse(jsonLine);
+        } catch (_) {}
+
+        if (err || !parsed || !parsed.ok) {
+          const out = { ok: false, error: parsed?.error || err?.message || 'OCR_FAILED' };
+          if (notifyUi && mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('pet:ocr-synced', out);
+          }
+          resolve(out);
+          return;
+        }
+
+        const payload = {
+          rem5hPct: typeof parsed.rem5hPct === 'number' ? parsed.rem5hPct : NaN,
+          reset5hHours: typeof parsed.reset5hHours === 'number' ? parsed.reset5hHours : NaN,
+          remWeekPct: typeof parsed.remWeekPct === 'number' ? parsed.remWeekPct : NaN,
+          resetWeekHours: typeof parsed.resetWeekHours === 'number' ? parsed.resetWeekHours : NaN,
+          source: 'ocr'
+        };
+        monitor.calibrateFromOfficial(payload);
+        const st = getFullState();
+        pushStateToRenderer(true);
+        const out = {
+          ok: true,
+          rem5hPct: parsed.rem5hPct,
+          reset5hHours: parsed.reset5hHours,
+          remWeekPct: parsed.remWeekPct,
+          resetWeekHours: parsed.resetWeekHours,
+          state: st
+        };
+        if (notifyUi && mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('pet:ocr-synced', out);
+        }
+        resolve(out);
+      }
+    );
+    if (stdinPayload && child.stdin) {
+      child.stdin.write(stdinPayload);
+      child.stdin.end();
+    }
+  });
 }
 
 function pushStateToRenderer(force = true) {
@@ -253,6 +353,10 @@ function createTray() {
           mainWindow.webContents.send('pet:toggle-panel');
         }
       }
+    },
+    {
+      label: '识屏同步官方额度 (Ctrl+Shift+U)',
+      click: () => { runUsageOcr('window', true); }
     },
     {
       label: '试听小黄鸭音效',
@@ -376,10 +480,15 @@ ipcMain.on('pet:save-ui-pref', (_evt, patch) => {
 });
 
 ipcMain.handle('pet:calibrate', async (_evt, payload) => {
-  monitor.calibrateFromOfficial(payload || {});
+  monitor.calibrateFromOfficial({ ...(payload || {}), source: 'manual' });
   const st = getFullState();
-  pushStateToRenderer();
+  pushStateToRenderer(true);
   return st;
+});
+
+ipcMain.handle('pet:ocr-sync', async (_evt, opts) => {
+  const mode = opts && opts.mode === 'clipboard' ? 'clipboard' : 'window';
+  return await runUsageOcr(mode, false);
 });
 
 ipcMain.on('pet:set-shape', (_evt, rects) => {
@@ -403,6 +512,17 @@ app.whenReady().then(() => {
   startHookServer();
   startHostMonitor();
 
+  // Global shortcuts: Ctrl+Shift+U (preferred, never triggers Windows Alt menu dismissal!) + Alt+Shift+U fallback
+  for (const acc of ['CommandOrControl+Shift+U', 'Alt+Shift+U']) {
+    try {
+      globalShortcut.register(acc, () => {
+        runUsageOcr('window', true);
+      });
+    } catch (err) {
+      console.error(`[globalShortcut] ${acc} failed:`, err.message);
+    }
+  }
+
   // Sync Windows follow-Antigravity startup entry with saved setting
   applyFollowAntigravity(loadSettings().followAntigravity !== false);
 
@@ -421,6 +541,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  try { globalShortcut.unregisterAll(); } catch (_) {}
   if (pollTimer) clearInterval(pollTimer);
   if (hostWatchTimer) clearInterval(hostWatchTimer);
   if (hookServer) {

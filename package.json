@@ -1,7 +1,7 @@
 {
   "name": "antigravity-gemini-pet",
-  "version": "0.1.0",
-  "description": "Floating Electron desktop pet & real-time Antigravity token/quota monitor with Gemini-chan mascot, rubber-ducky audio, comic thought bubbles, and task-completion hooks.",
+  "version": "0.2.0",
+  "description": "Floating Electron desktop pet & real-time Antigravity token, quota & context monitor with 3 chibi skins, 3D task-done celebration banner, offline Windows OCR sync, rubber-ducky audio, and comic thought bubbles.",
   "main": "main.js",
   "license": "MIT",
   "keywords": [
@@ -10,7 +10,9 @@
     "desktop-pet",
     "electron",
     "token-monitor",
+    "context-monitor",
     "usage-widget",
+    "ocr",
     "windows"
   ],
   "scripts": {

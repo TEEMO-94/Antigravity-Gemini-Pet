@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/skins_showcase.png" width="840" alt="Antigravity Gemini Pet — Classic, Prism 1:1, and Eunuch 3D Banner Skins" />
+  <img src="docs/images/skins_showcase.png" width="900" alt="Antigravity Gemini Pet — Classic, Prism 1:1, Eunuch 3D Banner, Minister, and Emperor Skins" />
 </p>
 
 <h1 align="center">Antigravity Gemini Pet</h1>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  A lightweight Electron floating desktop companion pet built for <strong>Google Antigravity</strong> — featuring <strong>zero-drift live cloud quota sync via the official <code>agy</code> CLI (0 tokens consumed)</strong>, a <strong>comic thought bubble combining official 5h / Weekly limits + live active-session Context Remaining</strong>, <strong>3 switchable chibi skins</strong>, a <strong>task-done Eunuch transformation with floating 3D arched comic lettering</strong>, offline Windows OCR fallback, rubber-ducky audio, and automatic start/exit alongside Antigravity.
+  A lightweight Electron floating desktop companion pet built for <strong>Google Antigravity</strong> — featuring <strong>zero-drift live cloud quota sync via the official <code>agy</code> CLI (0 tokens consumed)</strong>, a <strong>comic thought bubble combining official 5h / Weekly limits + live active-session Context Remaining</strong>, <strong>5 switchable chibi skins (Classic, Prism, Eunuch, Minister, Emperor)</strong>, a <strong>task-done Eunuch transformation with floating 3D arched comic lettering</strong>, offline Windows OCR fallback, rubber-ducky audio, and automatic start/exit alongside Antigravity.
 </p>
 
 ---
@@ -17,7 +17,7 @@
 | Field | Value |
 | --- | --- |
 | Project Name | `Antigravity-Gemini-Pet` |
-| Version | `v0.3.0` |
+| Version | `v0.3.1` |
 | Platform | Windows 10 / 11 (verified on 4K 150% DPI scaling with zero clipping) |
 | Runtime | Electron 35 (downloaded on first install; no bundled offline EXE) |
 | License | [MIT License](LICENSE) |
@@ -36,8 +36,8 @@
 - **3 Exact Live Metrics at One Glance Inside the Comic Bubble**:
   - Clicking the mascot opens a crisp thought bubble showing **Official 5h Remaining % (hero number)** + **`Weekly XX% · Context XX%`** + **exact 5h reset countdown**.
   - Automatically alerts in orange-red when 5h quota drops `≤ 20%` or active-session context usage hits `≥ 80%` (suggesting `/compact`).
-- **3 Switchable Mascot Skins + Task-Done 3D Comic Lettering Transformation**:
-  - Includes **Classic Starry Catgirl (`classic`)**, **Prismatic Hajimi 1:1 Desk-Rest (`prism`)**, and **Qing-Attendant Eunuch Hajimi (`eunuch`)** — all clean halo-free transparent cutouts head-matched 1:1 in visual scale with zero clipping on 4K DPI screens.
+- **5 Switchable Mascot Skins + Task-Done 3D Comic Lettering Transformation**:
+  - Includes **Classic Starry Catgirl (`classic`)**, **Prismatic Hajimi 1:1 Desk-Rest (`prism`)**, **Qing-Attendant Eunuch Hajimi (`eunuch`)**, **Red-Robe Minister Hajimi (`minister`)**, and **Imperial Dragon-Robe Emperor Hajimi (`emperor`)** — all clean halo-free transparent cutouts head-matched 1:1 in visual scale with dedicated Win32 `setShape` crown/hat/seal clearance on 4K DPI screens, plus themed Minister & Emperor meme quotes.
   - With **Task-Done Eunuch Transformation** enabled, completing an Antigravity turn transforms the pet into Eunuch Hajimi and pops the **floating 3D arched comic headline (`用戶英明！`) + matching arched 3D subtitle** right above her Qing cap (zero speech-bubble clutter; always reads left-to-right even when docked on the left screen edge), then auto-reverts after ~7.4s (or on click).
 - **Real-Time Local Token Breakdown & Optional External API Balance**:
   - Lightweight incremental scanning of local Antigravity transcripts showing today's total tokens, input / cache-read / output breakdown, latest turn delta, live Context Remaining bar, and per-model usage for Today and the last 7 days.
@@ -67,7 +67,7 @@ npm --version
 
 ## 3. Quick Start (Windows)
 
-1. Download and extract `Antigravity-Gemini-Pet-v0.3.0.zip` from [Releases](../../releases) (or `git clone` this repo) into a permanent folder.
+1. Download and extract `Antigravity-Gemini-Pet-v0.3.1.zip` from [Releases](../../releases) (or `git clone` this repo) into a permanent folder.
 2. Double-click **`安装挂件.cmd`** (or run `npm install && npm run install-hook && npm start` from a terminal).
 3. The installer will:
    - Install the Electron runtime locally into `node_modules/`;
@@ -124,7 +124,7 @@ If the official Antigravity CLI (`agy`, typically located at `%LOCALAPPDATA%\agy
 
 ## 6. Customizing Skins, Sounds & Quotes
 
-- **Skins**: Switch between the 3 built-in skins in Settings, or replace the transparent PNGs in `assets/` (`gemini_pet.png`, `gemini_pet_prism.png`, `gemini_pet_eunuch.png`, `banner_yonghu_yingming.png`).
+- **Skins**: Switch between the 5 built-in skins in Settings, or replace the transparent PNGs in `assets/` (`gemini_pet.png`, `gemini_pet_prism.png`, `gemini_pet_eunuch.png`, `gemini_pet_minister.png`, `gemini_pet_emperor.png`, `banner_yonghu_yingming.png`).
 - **Sounds**: All 4 bundled `.wav` files (`duck_press.wav`, `duck_release.wav`, `chime_press.wav`, `chime_release.wav`) are 100% original procedurally synthesized MIT audio. Replace them with your own `.wav` files anytime.
 - **Quotes**: Add your own lines (one per line) in the **Custom Quotes** box under Settings.
 

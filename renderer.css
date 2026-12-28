@@ -114,12 +114,54 @@ html, body {
   left: 0;
 }
 
-/* Adjust head-patting hand & dizzy sparks height for taller 130% prism ahoge */
+/* Head-matched sizing for red-robe minister skin (keeps ears & eyes 1:1 with classic/eunuch while hat wings & tail stay unclipped!) */
+.pet-wrap.skin-minister .pet-img {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 119%;
+  height: 116%;
+  max-width: none;
+}
+
+#stage.side-left .pet-wrap.skin-minister .pet-img {
+  right: auto;
+  left: 0;
+}
+
+/* Head-matched sizing for imperial dragon-robe emperor skin (tall 12-tassel crown rises cleanly above ear line!) */
+.pet-wrap.skin-emperor .pet-img {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 126%;
+  height: 137%;
+  max-width: none;
+}
+
+#stage.side-left .pet-wrap.skin-emperor .pet-img {
+  right: auto;
+  left: 0;
+}
+
+/* Adjust head-patting hand & dizzy sparks height for taller hats/ahoge/crown */
 .pet-wrap.skin-prism .rua-hand {
   top: -38%;
 }
 .pet-wrap.skin-prism .dizzy-fx {
   inset: -30% -14% auto -14%;
+}
+.pet-wrap.skin-minister .rua-hand {
+  top: -32%;
+}
+.pet-wrap.skin-minister .dizzy-fx {
+  inset: -26% -12% auto -12%;
+}
+.pet-wrap.skin-emperor .rua-hand {
+  top: -50%;
+}
+.pet-wrap.skin-emperor .dizzy-fx {
+  inset: -44% -14% auto -14%;
 }
 
 /* Floating 3D arched comic banner ("用戶英明！" + matching 3D subtitle) — standalone so left-edge never mirrors! */

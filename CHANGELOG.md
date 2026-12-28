@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1] - 2026-12-28
+
+### Added
+- **2 New Official Mascot Skins (5 Skins Total)**:
+  - **丞相哈基米（红袍乌纱版 / `minister`）**: `assets/gemini_pet_minister.png` (`787×768`, 0px bottom-flush, head-matched at `119% × 116%`) with exclusive Minister meme quotes.
+  - **陛下哈基米（龙袍玉玺版 / `emperor`）**: `assets/gemini_pet_emperor.png` (`707×768`, 0px bottom-flush, head-matched at `126% × 137%` with full 12-tassel imperial crown & dragon seal `setShape` headroom) with exclusive Emperor edict meme quotes.
+- **Refactored Per-Skin Layout & Win32 `setShape` Table (`SKIN_LAYOUT`)**: Unified bubble clearance, head-top panel offset, head-pat/dizzy effect placement, and bounce/resize `setShape` margins across all 5 skins with zero clipping.
+- **Updated 5-Skin Hero Banner**: Regenerated `docs/images/skins_showcase.png` featuring all 5 skins side by side.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

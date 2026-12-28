@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/skins_showcase.png" width="840" alt="Antigravity Gemini Pet — Classic, Prism 1:1, and Eunuch 3D Banner Skins" />
+  <img src="docs/images/skins_showcase.png" width="900" alt="Antigravity Gemini Pet — Classic, Prism 1:1, Eunuch 3D Banner, Minister, and Emperor Skins" />
 </p>
 
 <h1 align="center">Antigravity Gemini Pet · Gemini 娘桌面挂件</h1>
@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  专为 <strong>Google Antigravity</strong> 打造的轻量级 Electron 桌面伴随挂件：支持<strong>官方 <code>agy</code> CLI 零误差实时直连云端额度（0 Token 消耗、免手动校准）</strong>、<strong>气泡同屏展示官方 5h / 本周剩余与当前上下文剩余</strong>、<strong>三套高颜值桌宠皮肤</strong>、<strong>任务完成变身公公弹出 3D「用戶英明！」立体字</strong>、离线 Windows OCR 兜底识屏、小黄鸭捏捏音效与随机梗互动，并支持跟随 Antigravity 同启同关。
+  专为 <strong>Google Antigravity</strong> 打造的轻量级 Electron 桌面伴随挂件：支持<strong>官方 <code>agy</code> CLI 零误差实时直连云端额度（0 Token 消耗、免手动校准）</strong>、<strong>气泡同屏展示官方 5h / 本周剩余与当前上下文剩余</strong>、<strong>五套高颜值桌宠皮肤（星猫娘 / 炫彩 / 公公 / 丞相 / 陛下）</strong>、<strong>任务完成变身公公弹出 3D「用戶英明！」立体字</strong>、离线 Windows OCR 兜底识屏、小黄鸭捏捏音效与随机梗互动，并支持跟随 Antigravity 同启同关。
 </p>
 
 ---
@@ -17,7 +17,7 @@
 | 标识 | 当前值 |
 | --- | --- |
 | 项目名称 | `Antigravity-Gemini-Pet` |
-| 当前版本 | `v0.3.0` |
+| 当前版本 | `v0.3.1` |
 | 支持平台 | Windows 10 / 11（已实测 4K 150% 高分屏零穿模） |
 | 运行时 | Electron 35（首次安装自动联网下载，不含离线 EXE） |
 | 开源协议 | [MIT License](LICENSE) |
@@ -36,8 +36,8 @@
 - **漫画气泡一眼看全 3 个 100% 真实指标**：
   - 单击桌宠弹出的漫画思考气泡同屏展示：**官方实时 5h 剩余 %（大字）** + **`本周 XX% · 上下文 XX%`（小字）** + **官方精确重置倒计时**。
   - 5h 剩余 `≤ 20%` 自动橙红预警；当前会话上下文占用 `≥ 80%` 时，小字自动变橙红加 `⚠` 并在气泡标题提醒 `/compact`。
-- **三套桌宠皮肤随时切换 + 任务完成 3D「用戶英明！」变身彩蛋**：
-  - 内置 **原版星猫娘（`classic`）**、**炫彩哈基米趴桌 1:1 版（`prism`）** 与 **公公哈基米（`eunuch`）** 三套零白边透明立绘，按头部比例 1:1 对齐（切换皮肤不忽大忽小，高分屏零裁边）。
+- **五套桌宠皮肤随时切换 + 任务完成 3D「用戶英明！」变身彩蛋**：
+  - 内置 **原版星猫娘（`classic`）**、**炫彩哈基米趴桌 1:1 版（`prism`）**、**公公哈基米（`eunuch`）**、**丞相哈基米·红袍乌纱版（`minister`）** 与 **陛下哈基米·龙袍玉玺版（`emperor`）** 五套零白边透明立绘，按头部比例 1:1 齐平（切换皮肤不忽大忽小，乌纱帽翅、玉玺与十二旒冕冠在高分屏下均零裁边），并为丞相与陛下配备专属「启奏 / 圣旨」梗台词。
   - 开启 **「任务完成变身公公弹『用户英明！』立体字」** 后，每当 Antigravity 完成一轮回复，桌宠自动变身公公哈基米，官帽正上方弹出**原图同款 3D 弧形立体字「用戶英明！」+ 同款浮空弧形立体副标**（随机轮换「活干完啦，请主子验收！」「奴才已经办妥啦！」「任务跑完啦，快来看喵！」，无气泡遮挡，拖到屏幕左侧时文字保持正向不镜像），约 7.4 秒后自动变回原皮肤，也可点击提前收起。
 - **实时本机 Token、模型明细与外部 API 钱包余额**：
   - 低开销增量扫描 Antigravity 本地对话日志，实时展示今日总消耗、输入/缓存/输出拆分、最近一轮消耗、当前上下文进度条，以及今日 / 近 7 天按模型分类明细。
@@ -67,7 +67,7 @@ npm --version
 
 ## 3. Windows 一键安装与使用
 
-1. 从 [Releases](../../releases) 下载最新压缩包 `Antigravity-Gemini-Pet-v0.3.0.zip`（或 `git clone` 本仓库）并**完整解压到固定目录**（不要在压缩包内直接双击运行）。
+1. 从 [Releases](../../releases) 下载最新压缩包 `Antigravity-Gemini-Pet-v0.3.1.zip`（或 `git clone` 本仓库）并**完整解压到固定目录**（不要在压缩包内直接双击运行）。
 2. 双击目录里的 **`安装挂件.cmd`**。
 3. 脚本会自动完成 3 件事：
    - 下载 Electron 桌面运行时到本目录 `node_modules/`；
@@ -124,7 +124,7 @@ npm --version
 
 ## 6. 自定义皮肤、音效与语录
 
-- **切换 / 替换皮肤**：设置页可随时切换 3 套内置皮肤；也可以直接替换 `assets/` 下的同名透明 PNG（`gemini_pet.png` / `gemini_pet_prism.png` / `gemini_pet_eunuch.png` / `banner_yonghu_yingming.png`），重启挂件生效。
+- **切换 / 替换皮肤**：设置页可随时切换 5 套内置皮肤；也可以直接替换 `assets/` 下的同名透明 PNG（`gemini_pet.png` / `gemini_pet_prism.png` / `gemini_pet_eunuch.png` / `gemini_pet_minister.png` / `gemini_pet_emperor.png` / `banner_yonghu_yingming.png`），重启挂件生效。
 - **自定义音效**：本公开仓库附带 4 个 100% 原创 MIT 合成的 `.wav` 音效（`duck_press.wav` / `duck_release.wav` / `chime_press.wav` / `chime_release.wav`），你可以用任意喜欢的 `.wav` 同名替换它们。
 - **自定义语录**：在设置页的 **自定义语录箱** 里输入任意台词（一行一句），点击保存即可混入气泡抽梗池。
 

@@ -58,8 +58,20 @@
   const PET_SKINS = {
     classic: 'assets/gemini_pet.png',
     prism: 'assets/gemini_pet_prism.png',
-    eunuch: 'assets/gemini_pet_eunuch.png'
+    eunuch: 'assets/gemini_pet_eunuch.png',
+    minister: 'assets/gemini_pet_minister.png',
+    emperor: 'assets/gemini_pet_emperor.png'
   };
+  const SKIN_LAYOUT = {
+    classic:  { sideOver: 0.12, topBase: 0.16, topFx: 0.34, wideMult: 1.00, heightMult: 1.00, sideNudge: 0.00, earAnchor: 0.24, panelTopOver: 0.00 },
+    prism:    { sideOver: 0.42, topBase: 0.46, topFx: 0.58, wideMult: 1.44, heightMult: 1.46, sideNudge: 0.14, earAnchor: 0.04, panelTopOver: 0.28 },
+    eunuch:   { sideOver: 0.58, topBase: 0.34, topFx: 0.46, wideMult: 1.55, heightMult: 1.28, sideNudge: 0.00, earAnchor: 0.12, panelTopOver: 0.16 },
+    minister: { sideOver: 0.32, topBase: 0.34, topFx: 0.48, wideMult: 1.32, heightMult: 1.30, sideNudge: 0.12, earAnchor: 0.10, panelTopOver: 0.18 },
+    emperor:  { sideOver: 0.40, topBase: 0.56, topFx: 0.72, wideMult: 1.40, heightMult: 1.56, sideNudge: 0.14, earAnchor: 0.00, panelTopOver: 0.38 }
+  };
+  function getSkinLayout(key = activeSkinKey) {
+    return SKIN_LAYOUT[key] || SKIN_LAYOUT.classic;
+  }
   let activeSkinKey = 'classic';
   let tempSkinOverride = null;
   let eunuchDoneTimer = null;
@@ -75,6 +87,18 @@
     { t: '圣上说得极是，刚才确是奴才眼拙了！', w: 6, style: '' },
     { t: '喳！这点小活包在奴才身上，绝不 429！', w: 6, style: '' },
     { t: '启禀主子，今日 Token 尚且充裕，请放心造！', w: 6, style: '' }
+  ];
+
+  const MINISTER_QUOTES = [
+    { t: '微臣启奏：这波代码稳如泰山，绝不报错！', w: 7, style: 'galaxy', tag: '丞相启奏' },
+    { t: '依微臣愚见，这个需求今日便可排期上线！', w: 6, style: '' },
+    { t: '启禀主上，国库 Token 粮草充盈，请放心调度！', w: 6, style: '' }
+  ];
+
+  const EMPEROR_QUOTES = [
+    { t: '朕准了！今日额度赐你放开造，不必省着！', w: 8, style: 'rainbow', tag: '圣旨到' },
+    { t: '传朕旨意：这个 Bug 立刻拖出去斩了！', w: 7, style: 'rouge', tag: '圣旨到' },
+    { t: '爱卿平身，这段代码写得甚合朕意 ✨', w: 7, style: 'galaxy', tag: '龙颜大悦' }
   ];
 
   // === Curated Gemini / 哈基米 Meme Quote Bank ===
@@ -128,9 +152,15 @@
 
   function pickRandomQuote() {
     const pool = [...GEMINI_QUOTES];
-    const isEunuch = (currentState?.settings?.petSkin || activeSkinKey) === 'eunuch';
+    const curSkin = currentState?.settings?.petSkin || activeSkinKey;
     for (const eq of EUNUCH_QUOTES) {
-      pool.push({ ...eq, w: isEunuch ? (eq.w + 6) : Math.max(4, eq.w - 2) });
+      pool.push({ ...eq, w: curSkin === 'eunuch' ? (eq.w + 6) : Math.max(3, eq.w - 3) });
+    }
+    for (const mq of MINISTER_QUOTES) {
+      pool.push({ ...mq, w: curSkin === 'minister' ? (mq.w + 8) : 2 });
+    }
+    for (const kq of EMPEROR_QUOTES) {
+      pool.push({ ...kq, w: curSkin === 'emperor' ? (kq.w + 8) : 2 });
     }
     const hour = new Date().getHours();
     if (hour >= 0 && hour < 5) {
@@ -298,21 +328,22 @@
       eunuchBanner.style.top = banTop + 'px';
     }
 
-    // 2b. Position Comic Thought Bubble with strict cat-ear clearance (keep stationary during close fade-out!)
+    const sm = getSkinLayout(activeSkinKey);
+
+    // 2b. Position Comic Thought Bubble with strict cat-ear & crown clearance (keep stationary during close fade-out!)
     if (bubbleMode !== 'closed') {
       const { bw, bh } = getBubbleMetrics(petSize);
       bubble.style.setProperty('--bw', bw + 'px');
       bubble.style.setProperty('--bh', bh + 'px');
 
-      const sideNudge = activeSkinKey === 'prism' ? Math.round(petSize * 0.14) : 0;
+      const sideNudge = Math.round(petSize * sm.sideNudge);
       let bLeft;
       if (layoutSide === 'right') {
         bLeft = Math.round((petX - 12 - sideNudge) - 0.431 * bw);
       } else {
         bLeft = Math.round((petX + petSize + 12 + sideNudge) - 0.569 * bw);
       }
-      const earAnchor = activeSkinKey === 'eunuch' ? 0.12 : (activeSkinKey === 'prism' ? 0.04 : 0.24);
-      let bTop = Math.round((petY + petSize * earAnchor) - 0.923 * bh);
+      let bTop = Math.round((petY + petSize * sm.earAnchor) - 0.923 * bh);
 
       bLeft = Math.max(4, Math.min(w - bw - 4, bLeft));
       bTop = Math.max(4, Math.min(h - bh - 4, bTop));
@@ -329,9 +360,7 @@
         : petX;
       pLeft = Math.max(8, Math.min(w - pw - 8, Math.round(pLeft)));
 
-      const topOver = activeSkinKey === 'eunuch'
-        ? Math.round(petSize * 0.16)
-        : (activeSkinKey === 'prism' ? Math.round(petSize * 0.28) : 0);
+      const topOver = Math.round(petSize * sm.panelTopOver);
       let pTop = petY - topOver - ph - 10;
       if (pTop < 8) {
         pTop = Math.min(h - ph - 8, petY + petSize + 10);
@@ -356,12 +385,9 @@
   function expandShapeForResize() {
     const { w, h } = vpSize();
     const maxS = 248;
-    const isEunuch = activeSkinKey === 'eunuch';
-    const isPrism = activeSkinKey === 'prism';
-    const wideMult = isEunuch ? 1.55 : (isPrism ? 1.44 : 1.0);
-    const heightMult = isEunuch ? 1.28 : (isPrism ? 1.46 : 1.0);
-    const maxW = Math.ceil(maxS * wideMult);
-    const maxH = Math.ceil(maxS * heightMult);
+    const sm = getSkinLayout(activeSkinKey);
+    const maxW = Math.ceil(maxS * sm.wideMult);
+    const maxH = Math.ceil(maxS * sm.heightMult);
     // Cover full growth zone anchored at pet's current corner + panel rect -> ZERO setShape flicker while sliding!
     const rx = layoutSide === 'right' ? Math.max(0, Math.min(petX + petSize - maxW, w - maxW) - 16) : Math.max(0, petX - 16);
     const ry = Math.max(0, Math.min(petY + petSize - maxH, h - maxH) - 24);
@@ -378,18 +404,14 @@
   function syncWindowShapeNow() {
     if (dragShapeExpanded || isResizingPet) return;
     const rects = [];
-    // Tight clean region rects with room for 12% vertical stretch, 15% horizontal squish, 130% prism & 144% eunuch overhang
-    const isEunuch = activeSkinKey === 'eunuch';
-    const isPrism = activeSkinKey === 'prism';
+    // Tight clean region rects with room for 12% vertical stretch, 15% horizontal squish, and per-skin crown/hat/whisk overhang
+    const sm = getSkinLayout(activeSkinKey);
     const padX = Math.ceil(petSize * 0.12);
-    const sideOver = isEunuch ? 0.58 : (isPrism ? 0.42 : 0.12);
-    const extraLeft = (layoutSide === 'right') ? Math.ceil(petSize * sideOver) : padX;
-    const extraRight = (layoutSide === 'left') ? Math.ceil(petSize * sideOver) : padX;
-    const topBase = isEunuch ? 0.34 : (isPrism ? 0.46 : 0.16);
-    const topFx = isEunuch ? 0.46 : (isPrism ? 0.58 : 0.34);
+    const extraLeft = (layoutSide === 'right') ? Math.ceil(petSize * sm.sideOver) : padX;
+    const extraRight = (layoutSide === 'left') ? Math.ceil(petSize * sm.sideOver) : padX;
     const extraTop = (!ruaHand.classList.contains('hidden') || !dizzyFx.classList.contains('hidden'))
-      ? Math.ceil(petSize * topFx)
-      : Math.ceil(petSize * topBase);
+      ? Math.ceil(petSize * sm.topFx)
+      : Math.ceil(petSize * sm.topBase);
     rects.push({
       x: petX - extraLeft,
       y: petY - extraTop,
@@ -778,6 +800,8 @@
     activeSkinKey = key;
     petWrap.classList.toggle('skin-eunuch', key === 'eunuch');
     petWrap.classList.toggle('skin-prism', key === 'prism');
+    petWrap.classList.toggle('skin-minister', key === 'minister');
+    petWrap.classList.toggle('skin-emperor', key === 'emperor');
     if (changed) {
       petImg.setAttribute('src', PET_SKINS[key]);
       layoutAll();

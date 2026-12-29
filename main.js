@@ -35,7 +35,8 @@ let lastShapeKey = '';
 let lastStateDigest = '';
 let sawHostAlive = process.argv.includes('--from-watcher');
 let hostMissStreak = 0;
-let agentStatus = { state: 'idle', label: '待命中', lastEventTs: 0, model: '' };
+let agentStatus = { state: 'idle', label: '待命中', lastEventTs: 0, taskStartTs: 0, model: '' };
+let lastDoneNotifyTs = 0;
 const monitor = new UsageMonitor();
 
 if (!app.requestSingleInstanceLock()) {
@@ -331,20 +332,32 @@ function startHookServer() {
           const ev = body ? JSON.parse(body) : {};
           const kind = ev.event || 'done';
           const now = Date.now();
+          let durationSec = null;
+          let isDuplicateDone = false;
           if (kind === 'start') {
-            agentStatus = { state: 'running', label: '思考中…', lastEventTs: now, model: ev.modelName || '' };
+            const startTs = (agentStatus.state === 'running' && agentStatus.taskStartTs > 0) ? agentStatus.taskStartTs : now;
+            agentStatus = { state: 'running', label: '思考中…', lastEventTs: now, taskStartTs: startTs, model: ev.modelName || '' };
+          } else if (kind === 'cancel') {
+            agentStatus = { state: 'idle', label: '待命中', lastEventTs: now, taskStartTs: 0, model: ev.modelName || '' };
           } else if (kind === 'error') {
-            agentStatus = { state: 'error', label: '任务出错', lastEventTs: now, model: ev.modelName || '' };
+            durationSec = agentStatus.taskStartTs > 0 ? Math.max(0, Math.round((now - agentStatus.taskStartTs) / 1000)) : null;
+            agentStatus = { state: 'error', label: '任务出错', lastEventTs: now, taskStartTs: 0, model: ev.modelName || '' };
           } else {
-            agentStatus = { state: 'done', label: '任务完成！', lastEventTs: now, model: ev.modelName || '' };
+            // Deduplicate rapid duplicate Stop hooks (e.g. if multiple hooks point to notify_done.js)
+            isDuplicateDone = (now - lastDoneNotifyTs < 1500);
+            lastDoneNotifyTs = now;
+            durationSec = agentStatus.taskStartTs > 0 ? Math.max(0, Math.round((now - agentStatus.taskStartTs) / 1000)) : null;
+            agentStatus = { state: 'done', label: '任务完成！', lastEventTs: now, taskStartTs: 0, model: ev.modelName || '' };
           }
-          if (kind === 'done' || kind === 'error') {
+          if ((kind === 'done' && !isDuplicateDone) || kind === 'error' || kind === 'cancel') {
             schedulePostDoneAgySync();
           }
           const fullState = getFullState();
           if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('pet:state', fullState);
-            mainWindow.webContents.send('pet:hook-event', { ...ev, event: kind, ts: now, usage: fullState.usage });
+            if (!isDuplicateDone) {
+              mainWindow.webContents.send('pet:hook-event', { ...ev, event: kind, ts: now, durationSec, usage: fullState.usage });
+            }
           }
           res.end(JSON.stringify({ ok: true }));
         } catch (err) {
@@ -587,12 +600,20 @@ app.whenReady().then(() => {
   }, 90000);
 
   pollTimer = setInterval(async () => {
-    if (agentStatus.state === 'done' && Date.now() - agentStatus.lastEventTs > 15000) {
-      agentStatus = { ...agentStatus, state: 'idle', label: '待命中' };
+    const now = Date.now();
+    if (agentStatus.state === 'done' && now - agentStatus.lastEventTs > 15000) {
+      agentStatus = { ...agentStatus, state: 'idle', label: '待命中', taskStartTs: 0 };
+    } else if (agentStatus.state === 'error' && now - agentStatus.lastEventTs > 20000) {
+      agentStatus = { ...agentStatus, state: 'idle', label: '待命中', taskStartTs: 0 };
+    } else if (agentStatus.state === 'running' && now - agentStatus.lastEventTs > 90000) {
+      // Safety net: if a turn was cancelled or Stop hook missed, auto-recover from stuck "思考中…"
+      const latestTs = monitor.scanTranscripts().latestRecord?.ts || 0;
+      if (now - latestTs > 90000) {
+        agentStatus = { ...agentStatus, state: 'idle', label: '待命中', taskStartTs: 0 };
+      }
     }
     // If an official reset timestamp just elapsed, refresh from `agy` right away so 100% reset shows promptly!
     const oq = monitor.officialQuota;
-    const now = Date.now();
     if (oq && !monitor.agySyncBusy && (now - (oq.fetchedAt || 0) > 12000)) {
       const r5 = oq.gemini5h?.resetAt;
       const rw = oq.geminiWeekly?.resetAt;

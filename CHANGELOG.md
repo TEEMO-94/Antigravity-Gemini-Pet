@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.2] - 2026-12-29
+
+### Added
+- **9 Zero-Shift Facial Expression Sprites (`assets/expressions/`)**: Added `happy` (`⌒ω⌒` blushing smile), `angry` (`へ` tsundere pout), and `sleepy` (`◡o◡` dozing face) for **Eunuch**, **Minister**, and **Emperor** skins via sub-pixel face-feature compositing (0px shift on hats, crowns, props, or robes) with GPU `img.decode()` pre-warming for 0ms swaps.
+- **Auto-Promotion Mode (`autoPromotionMode`) & Rotating 3D Minister Thinking Banner**: Optional toggle switching automatically to **Minister** (with rotating cinnabar-gold 3D arched banners: `容臣细思…` / `正在拟旨…` / `微臣参详中…`) during thinking, **Emperor** when 5h quota `≥ 85%`, and **Eunuch + 3D `用戶英明！`** on completion.
+- **Long-Task Notification Threshold (`minNotifySeconds`)**: Configurable `0s / 10s / 20s / 30s` minimum turn duration to keep quick back-and-forth chats quiet while alerting on long runs.
+- **Living Interactive Physics & Micro-FX**:
+  - Velocity-driven drag inertia swing with mid-air pendulum damping and heavy landing squash-rebound;
+  - Hover head-rub detection (live cursor-tracking patting hand + happy blush) and pixel-exact per-skin prop/tail hitboxes (`玉玺 / 圣旨 / 拂尘 / 朝笏 / 尾巴 / 小猫爪`, auto-mirrored on left edge, with `.pet-img` click-through fixed);
+  - Right-click mini quick menu with **🐟 Star-Fish Treat Feeding** animation & **🎭 Expression Preview** cycler;
+  - WebAudio random pitch jitter + rising pitch on rapid clicks;
+  - Ambient life FX: 15-minute idle sleep (`Zzz` + sleepy eyes, wake hop on hover), ≥30s long-thinking overheat steam (`💨⚡`), error cold-sweat shiver (`💦`), and 100% official quota reset confetti (`🎉`).
+
+### Fixed
+- **User Stop/Cancel (`USER_CANCELED`) Stuck-Thinking Fix**: `scripts/notify_done.js` now emits `event: 'cancel'` whenever the user aborts a turn or `fullyIdle` is false, instantly closing the Minister 3D thinking banner and restoring idle skin/state without triggering completion audio.
+- **Lifecycle Resilience**: Separated state delivery from fallback audio debounce, added 1.5s duplicate-`done` dedupe in `main.js`, added auto-recovery for stale `running` (90s) and `error` (20s) states, and ensured manual skin selection always takes immediate visual effect even with Auto-Promotion Mode enabled.
+
 ## [0.3.1] - 2026-12-28
 
 ### Added

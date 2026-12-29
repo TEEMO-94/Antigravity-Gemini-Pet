@@ -69,20 +69,30 @@ process.stdin.on('end', async () => {
       const reason = payload.terminationReason || '';
       const fullyIdle = payload.fullyIdle !== false;
 
-      if (fullyIdle && reason !== 'USER_CANCELED') {
-        const stampFile = path.join(os.tmpdir(), 'agy_gemini_pet_done.stamp');
-        const now = Date.now();
-        let last = 0;
-        try { last = Number(fs.readFileSync(stampFile, 'utf8')) || 0; } catch (_) {}
-        if (now - last >= DEBOUNCE_MS) {
-          try { fs.writeFileSync(stampFile, String(now), 'utf8'); } catch (_) {}
-          const delivered = await postToPet({
-            event: reason === 'ERROR' ? 'error' : 'done',
-            conversationId: payload.conversationId || '',
-            modelName: payload.modelName || '',
-            terminationReason: reason
-          });
-          if (!delivered) {
+      if (reason === 'USER_CANCELED' || !fullyIdle) {
+        // User clicked Stop/Cancel or turn paused -> ALWAYS notify pet immediately so 思考中/丞相 resets cleanly!
+        await postToPet({
+          event: 'cancel',
+          conversationId: payload.conversationId || '',
+          modelName: payload.modelName || '',
+          terminationReason: reason || 'PAUSED'
+        });
+      } else {
+        const eventKind = reason === 'ERROR' ? 'error' : 'done';
+        // Always deliver completion state to pet (main.js handles event dedupe cleanly); only debounce fallback sound!
+        const delivered = await postToPet({
+          event: eventKind,
+          conversationId: payload.conversationId || '',
+          modelName: payload.modelName || '',
+          terminationReason: reason
+        });
+        if (!delivered) {
+          const stampFile = path.join(os.tmpdir(), 'agy_gemini_pet_done.stamp');
+          const now = Date.now();
+          let last = 0;
+          try { last = Number(fs.readFileSync(stampFile, 'utf8')) || 0; } catch (_) {}
+          if (now - last >= DEBOUNCE_MS) {
+            try { fs.writeFileSync(stampFile, String(now), 'utf8'); } catch (_) {}
             playFallbackAudio();
           }
         }

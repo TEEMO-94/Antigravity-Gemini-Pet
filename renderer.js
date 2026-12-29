@@ -28,7 +28,7 @@
     loadSound('assets/duck_release.wav').catch(() => {});
   }
 
-  async function playSlots(slots) {
+  async function playSlots(slots, rateOverride = null) {
     if (!currentState?.settings?.soundEnabled) return;
     const vol = Number(currentState.settings.soundVolume ?? 0.9);
     if (!(vol > 0)) return;
@@ -41,6 +41,9 @@
         if (preset[s]) bufs.push(await loadSound(preset[s]));
       }
       if (!bufs.length) return;
+      const rate = (typeof rateOverride === 'number' && Number.isFinite(rateOverride))
+        ? Math.max(0.75, Math.min(1.45, rateOverride))
+        : (0.95 + Math.random() * 0.11);
       const gain = ctx.createGain();
       gain.gain.value = Math.min(1, vol);
       gain.connect(ctx.destination);
@@ -48,9 +51,10 @@
       for (const b of bufs) {
         const src = ctx.createBufferSource();
         src.buffer = b;
+        src.playbackRate.value = rate;
         src.connect(gain);
         src.start(t);
-        t += b.duration;
+        t += b.duration / rate;
       }
     } catch (_) {}
   }
@@ -62,18 +66,67 @@
     minister: 'assets/gemini_pet_minister.png',
     emperor: 'assets/gemini_pet_emperor.png'
   };
+  const SKIN_EXPRESSIONS = {
+    eunuch: {
+      happy: 'assets/expressions/gemini_pet_eunuch_happy.png',
+      angry: 'assets/expressions/gemini_pet_eunuch_angry.png',
+      sleepy: 'assets/expressions/gemini_pet_eunuch_sleepy.png'
+    },
+    minister: {
+      happy: 'assets/expressions/gemini_pet_minister_happy.png',
+      angry: 'assets/expressions/gemini_pet_minister_angry.png',
+      sleepy: 'assets/expressions/gemini_pet_minister_sleepy.png'
+    },
+    emperor: {
+      happy: 'assets/expressions/gemini_pet_emperor_happy.png',
+      angry: 'assets/expressions/gemini_pet_emperor_angry.png',
+      sleepy: 'assets/expressions/gemini_pet_emperor_sleepy.png'
+    }
+  };
+  const EXPR_CYCLE = ['happy', 'angry', 'sleepy', 'default'];
+  const EXPR_LABELS = { happy: '眯眼害羞笑 ⌒ω⌒', angry: '炸毛鼓脸 へ', sleepy: '闭眼打瞌睡 Zzz', default: '元气默认 ✨' };
+  let activeExpression = 'default';
+  let exprTimer = null;
+
+  function resolvePetSpriteSrc(skinKey = activeSkinKey, expr = activeExpression) {
+    if (expr && expr !== 'default' && SKIN_EXPRESSIONS[skinKey] && SKIN_EXPRESSIONS[skinKey][expr]) {
+      return SKIN_EXPRESSIONS[skinKey][expr];
+    }
+    return PET_SKINS[skinKey] || PET_SKINS.classic;
+  }
+
+  function setPetExpression(expr = 'default', holdMs = 0) {
+    clearTimeout(exprTimer);
+    exprTimer = null;
+    activeExpression = expr || 'default';
+    const nextSrc = resolvePetSpriteSrc(activeSkinKey, activeExpression);
+    if (petImg && petImg.getAttribute('src') !== nextSrc) {
+      petImg.setAttribute('src', nextSrc);
+    }
+    if (holdMs > 0 && activeExpression !== 'default') {
+      exprTimer = setTimeout(() => {
+        exprTimer = null;
+        if (isSleepy) {
+          setPetExpression('sleepy', 0);
+        } else {
+          setPetExpression('default', 0);
+        }
+      }, holdMs);
+    }
+  }
   const SKIN_LAYOUT = {
     classic:  { sideOver: 0.12, topBase: 0.16, topFx: 0.34, wideMult: 1.00, heightMult: 1.00, sideNudge: 0.00, earAnchor: 0.24, panelTopOver: 0.00 },
     prism:    { sideOver: 0.42, topBase: 0.46, topFx: 0.58, wideMult: 1.44, heightMult: 1.46, sideNudge: 0.14, earAnchor: 0.04, panelTopOver: 0.28 },
     eunuch:   { sideOver: 0.58, topBase: 0.34, topFx: 0.46, wideMult: 1.55, heightMult: 1.28, sideNudge: 0.00, earAnchor: 0.12, panelTopOver: 0.16 },
     minister: { sideOver: 0.32, topBase: 0.34, topFx: 0.48, wideMult: 1.32, heightMult: 1.30, sideNudge: 0.12, earAnchor: 0.10, panelTopOver: 0.18 },
-    emperor:  { sideOver: 0.40, topBase: 0.56, topFx: 0.72, wideMult: 1.40, heightMult: 1.56, sideNudge: 0.14, earAnchor: 0.00, panelTopOver: 0.38 }
+    emperor:  { sideOver: 0.40, topBase: 0.60, topFx: 0.76, wideMult: 1.40, heightMult: 1.58, sideNudge: 0.14, earAnchor: 0.00, panelTopOver: 0.38 }
   };
   function getSkinLayout(key = activeSkinKey) {
     return SKIN_LAYOUT[key] || SKIN_LAYOUT.classic;
   }
   let activeSkinKey = 'classic';
   let tempSkinOverride = null;
+  let manualSkinPin = false; // User manually picked a skin in dropdown -> respect until next hook event or mode toggle!
   let eunuchDoneTimer = null;
 
   const EUNUCH_DONE_LINES = [
@@ -81,6 +134,14 @@
     '奴才已经办妥啦！',
     '任务跑完啦，快来看喵！'
   ];
+
+  const MINISTER_THINK_LINES = [
+    '容臣细思…',
+    '正在拟旨…',
+    '微臣参详中…'
+  ];
+  let lastMinisterLine = '';
+  let ministerBannerDismissed = false;
 
   const EUNUCH_QUOTES = [
     { t: '用户英明！奴才这就去跑代码！', w: 7, style: 'galaxy', tag: '用户英明' },
@@ -139,6 +200,76 @@
     { t: '晕、晕了啦！再捏哈基米就要 429 罢工了！💫', style: 'rouge', tag: '狂捏暴击 ×6' },
     { t: '嘎嘎嘎！！把一只无辜星猫娘捏成小黄鸭了！！', style: 'rainbow', tag: '狂捏暴击 ×6' },
     { t: '别捏了别捏了！思考 Token 全被你晃出来啦！', style: 'rouge', tag: '狂捏暴击 ×6' }
+  ];
+
+  // Pixel-exact normalized hitboxes (nx, ny in [0..1] on petImg; auto-mirrored on side-left!)
+  const SKIN_HITBOXES = {
+    emperor: {
+      headRub: { x0: 0.16, x1: 0.80, y0: 0.00, y1: 0.44 },
+      zones: [
+        { x0: 0.00, x1: 0.22, y0: 0.48, y1: 0.90, q: { t: '大胆！传国玉玺岂容乱摸！👑', style: 'rouge', tag: '护玉玺' } },
+        { x0: 0.46, x1: 0.69, y0: 0.70, y1: 0.99, q: { t: '这是朕的圣旨，写着“今天代码一把过”！📜', style: 'rainbow', tag: '圣旨到' } },
+        { x0: 0.74, x1: 1.00, y0: 0.50, y1: 0.94, q: { t: '不许拽朕的尾巴喵！龙颜要炸毛啦！', style: 'rouge', tag: '炸毛警告' } },
+        { x0: 0.22, x1: 0.46, y0: 0.72, y1: 1.00, q: { t: '扯朕龙袍干嘛呀，有急奏快呈上来～', style: 'galaxy', tag: '拉龙袍' } }
+      ]
+    },
+    eunuch: {
+      headRub: { x0: 0.20, x1: 0.80, y0: 0.00, y1: 0.44 },
+      zones: [
+        { x0: 0.00, x1: 0.34, y0: 0.46, y1: 0.99, q: { t: '哎呀！别扯奴才的拂尘呀，毛都炸啦！', style: 'galaxy', tag: '护拂尘' } },
+        { x0: 0.78, x1: 1.00, y0: 0.48, y1: 0.92, q: { t: '奴才的尾巴很敏感的，主子轻点摸喵～', style: 'rouge', tag: '炸毛警告' } },
+        { x0: 0.34, x1: 0.74, y0: 0.72, y1: 1.00, q: { t: '主子拉奴才衣袖，可是又有新活要跑？', style: 'galaxy', tag: '听候差遣' } }
+      ]
+    },
+    minister: {
+      headRub: { x0: 0.06, x1: 0.86, y0: 0.00, y1: 0.42 },
+      zones: [
+        { x0: 0.24, x1: 0.47, y0: 0.62, y1: 0.93, q: { t: '主上留情，别碰微臣的象牙朝笏！', style: 'galaxy', tag: '护朝笏' } },
+        { x0: 0.76, x1: 1.00, y0: 0.44, y1: 0.92, q: { t: '微臣的尾巴不能乱拽呀，失仪啦喵！', style: 'rouge', tag: '炸毛警告' } },
+        { x0: 0.47, x1: 0.74, y0: 0.72, y1: 1.00, q: { t: '这是一品仙鹤官服，弄皱了没法上朝啦！', style: 'galaxy', tag: '一品红袍' } }
+      ]
+    },
+    prism: {
+      headRub: { x0: 0.10, x1: 0.84, y0: 0.06, y1: 0.46 },
+      zones: [
+        { x0: 0.76, x1: 1.00, y0: 0.46, y1: 0.94, q: { t: '不许戳彩虹尾巴喵！毛都要炸成彩虹糖啦！', style: 'rainbow', tag: '炸毛警告' } },
+        { x0: 0.26, x1: 0.74, y0: 0.80, y1: 1.00, q: { t: '捏小猫爪肉垫要收 Token 费的喵～🐾', style: 'galaxy', tag: '捏肉垫' } }
+      ]
+    },
+    classic: {
+      headRub: { x0: 0.10, x1: 0.90, y0: 0.04, y1: 0.44 },
+      zones: [
+        { x0: 0.26, x1: 0.74, y0: 0.82, y1: 1.00, q: { t: '呜哇！不许乱戳星辰吊坠啦喵！', style: 'rouge', tag: '炸毛警告' } }
+      ]
+    }
+  };
+
+  function getImgNormCoords(clientX, clientY) {
+    const r = petImg.getBoundingClientRect();
+    if (!r || r.width < 10 || r.height < 10) return null;
+    const rawNx = (clientX - r.left) / r.width;
+    const ny = (clientY - r.top) / r.height;
+    const nx = layoutSide === 'left' ? (1 - rawNx) : rawNx;
+    return { nx, ny, rawNx, rect: r };
+  }
+
+  function matchSkinZone(skinKey, nx, ny) {
+    const cfg = SKIN_HITBOXES[skinKey] || SKIN_HITBOXES.classic;
+    for (const z of (cfg.zones || [])) {
+      if (nx >= z.x0 && nx <= z.x1 && ny >= z.y0 && ny <= z.y1) return z.q;
+    }
+    return null;
+  }
+
+  const FEED_QUOTES = [
+    { t: '啊呜～星辰小鱼干真香！干活更有劲啦 ✨', style: 'galaxy', tag: '投喂成功 🐟' },
+    { t: '嚼嚼嚼…好感度 +100！今天写代码一把过！', style: 'rainbow', tag: '投喂成功 🐟' },
+    { t: '呜姆～谢谢老板投喂，算力瞬间回满喵！', style: 'galaxy', tag: '投喂成功 🐟' }
+  ];
+
+  const ERROR_SHIVER_QUOTES = [
+    { t: '呜哇！这绝对是环境的问题，不是我干的！💦', style: 'rouge', tag: '任务报错' },
+    { t: '心虚…刚才接口抽风了，我这就重新看看！💦', style: 'rouge', tag: '任务报错' }
   ];
 
   const DONE_NOTICES = [
@@ -205,6 +336,7 @@
   const $ = id => document.getElementById(id);
   const EUNUCH_BANNER_SRC = 'assets/banner_yonghu_yingming.png';
   const EUNUCH_BANNER_RATIO = 320 / 760;
+  const MINISTER_BANNER_RATIO = 164 / 640;
   const stage = $('stage');
   const panel = $('panel');
   const bubble = $('bubble');
@@ -212,6 +344,10 @@
   const eunuchSubDepth = $('eunuchSubDepth');
   const eunuchSubMain = $('eunuchSubMain');
   const eunuchSubGlossText = $('eunuchSubGlossText');
+  const ministerThinkBanner = $('ministerThinkBanner');
+  const minThinkDepth = $('minThinkDepth');
+  const minThinkMain = $('minThinkMain');
+  const minThinkGlossText = $('minThinkGlossText');
   const tbQuotaView = $('tbQuotaView');
   const tbQuoteView = $('tbQuoteView');
   const tbTitle = $('tbTitle');
@@ -222,10 +358,18 @@
   const petImg = $('petImg');
   const ruaHand = $('ruaHand');
   const dizzyFx = $('dizzyFx');
+  const sleepZzz = $('sleepZzz');
+  const steamFx = $('steamFx');
+  const sweatFx = $('sweatFx');
+  const confettiFx = $('confettiFx');
+  const fishTreat = $('fishTreat');
+  const petCtxMenu = $('petCtxMenu');
   const petDot = $('petDot');
   const btnTogglePanel = $('btnTogglePanel');
 
   const EDGE_SNAP = 18;
+  const IDLE_SLEEP_MS = 15 * 60 * 1000;
+  const STEAM_THINK_MS = 30 * 1000;
 
   let currentState = null;
   let petSize = 132;
@@ -236,7 +380,11 @@
   let bubblePinned = false;
   let bubbleTimer = null;
   let ruaTimer = null;
+  let hoverRubTimer = null;
   let dizzyTimer = null;
+  let sweatTimer = null;
+  let confettiTimer = null;
+  let feedTimer = null;
   let reboundAnim = null;
   let squishAnim = null;
   let quickSaveTimer = null;
@@ -249,6 +397,18 @@
   let settingsDirty = false;
   let rapidClicks = 0;
   let rapidTimer = null;
+  let lastActivityTs = Date.now();
+  let isSleepy = false;
+  let prevOfficial5h = null;
+  let prevOfficialWeek = null;
+  let lastRubQuoteAt = 0;
+  let rubActive = false;
+  let rubLastX = 0;
+  let rubDir = 0;
+  let rubReversals = 0;
+  let rubDist = 0;
+  let rubWindowStart = 0;
+  let pointerDownNorm = null;
 
   // Pre-warm audio & layout cleanly on load
 
@@ -328,6 +488,21 @@
       eunuchBanner.style.top = banTop + 'px';
     }
 
+    // 2a-2. Position Floating 3D Minister Thinking Banner cleanly above black official cap (never mirrored!)
+    if (ministerThinkBanner && !ministerThinkBanner.classList.contains('hidden')) {
+      const mW = Math.round(Math.max(184, Math.min(312, petSize * 1.38)));
+      const mH = Math.round(mW * MINISTER_BANNER_RATIO);
+      ministerThinkBanner.style.width = mW + 'px';
+      const capCenterX = layoutSide === 'right'
+        ? (petX + petSize * 0.38)
+        : (petX + petSize * 0.62);
+      const mLeft = Math.max(6, Math.min(w - mW - 6, Math.round(capCenterX - mW / 2)));
+      const capTopY = petY - Math.round(petSize * 0.16);
+      const mTop = Math.max(4, Math.min(h - mH - 4, Math.round(capTopY - mH + Math.round(petSize * 0.04))));
+      ministerThinkBanner.style.left = mLeft + 'px';
+      ministerThinkBanner.style.top = mTop + 'px';
+    }
+
     const sm = getSkinLayout(activeSkinKey);
 
     // 2b. Position Comic Thought Bubble with strict cat-ear & crown clearance (keep stationary during close fade-out!)
@@ -401,6 +576,18 @@
     window.petAPI.setShape(rects);
   }
 
+  function hasOverheadFx() {
+    return (
+      !ruaHand.classList.contains('hidden') ||
+      !dizzyFx.classList.contains('hidden') ||
+      (sleepZzz && !sleepZzz.classList.contains('hidden')) ||
+      (steamFx && !steamFx.classList.contains('hidden')) ||
+      (sweatFx && !sweatFx.classList.contains('hidden')) ||
+      (confettiFx && !confettiFx.classList.contains('hidden')) ||
+      (fishTreat && !fishTreat.classList.contains('hidden'))
+    );
+  }
+
   function syncWindowShapeNow() {
     if (dragShapeExpanded || isResizingPet) return;
     const rects = [];
@@ -409,15 +596,24 @@
     const padX = Math.ceil(petSize * 0.12);
     const extraLeft = (layoutSide === 'right') ? Math.ceil(petSize * sm.sideOver) : padX;
     const extraRight = (layoutSide === 'left') ? Math.ceil(petSize * sm.sideOver) : padX;
-    const extraTop = (!ruaHand.classList.contains('hidden') || !dizzyFx.classList.contains('hidden'))
-      ? Math.ceil(petSize * sm.topFx)
+    const fxActive = hasOverheadFx();
+    const extraTop = fxActive
+      ? Math.ceil(petSize * sm.topFx) + 30
       : Math.ceil(petSize * sm.topBase);
     rects.push({
-      x: petX - extraLeft,
+      x: petX - extraLeft - (fxActive ? 16 : 0),
       y: petY - extraTop,
-      width: petSize + extraLeft + extraRight,
+      width: petSize + extraLeft + extraRight + (fxActive ? 32 : 0),
       height: petSize + extraTop + 2
     });
+
+    // Right-click mini context menu when open
+    if (petCtxMenu && !petCtxMenu.classList.contains('hidden')) {
+      const mr = petCtxMenu.getBoundingClientRect();
+      if (mr.width > 4 && mr.height > 4) {
+        rects.push({ x: mr.left - 2, y: mr.top - 2, width: mr.width + 4, height: mr.height + 4 });
+      }
+    }
 
     // Bubble box when open
     if (bubbleMode !== 'closed') {
@@ -446,6 +642,20 @@
       });
     }
 
+    // Floating 3D Minister Thinking banner box when visible
+    if (ministerThinkBanner && !ministerThinkBanner.classList.contains('hidden')) {
+      const mW = parseFloat(ministerThinkBanner.style.width) || Math.round(Math.max(184, Math.min(312, petSize * 1.38)));
+      const mH = Math.round(mW * MINISTER_BANNER_RATIO);
+      const mLeft = parseFloat(ministerThinkBanner.style.left) || 0;
+      const mTop = parseFloat(ministerThinkBanner.style.top) || 0;
+      rects.push({
+        x: Math.max(0, Math.floor(mLeft - 24)),
+        y: Math.max(0, Math.floor(mTop - 24)),
+        width: Math.ceil(mW + 48),
+        height: Math.ceil(mH + 42)
+      });
+    }
+
     // Head-top panel box when open (razor-tight, zero gray border box!)
     if (!panel.classList.contains('hidden')) {
       const pr = panel.getBoundingClientRect();
@@ -467,6 +677,7 @@
   // === Bubble State Machine: closed <-> quota -> quote -> closed ===
   function openQuotaBubble(noticeText = '', autoHideMs = 0, pin = false) {
     closeEunuchBanner();
+    closeMinisterBanner();
     bubbleMode = 'quota';
     bubblePinned = pin;
     tbQuotaView.classList.remove('hidden');
@@ -489,7 +700,10 @@
   }
 
   function openQuoteBubble(quoteObj, autoHideMs = 0, pin = true, keepBanner = false) {
-    if (!keepBanner) closeEunuchBanner();
+    if (!keepBanner) {
+      closeEunuchBanner();
+      closeMinisterBanner();
+    }
     const q = quoteObj || pickRandomQuote();
     bubbleMode = 'quote';
     bubblePinned = pin;
@@ -528,6 +742,9 @@
     bubblePinned = false;
     clearTimeout(bubbleTimer);
     bubble.classList.remove('open');
+    if (activeExpression === 'angry') {
+      setPetExpression('default', 0);
+    }
     if (tempSkinOverride) {
       clearTempSkinOverride(true);
     }
@@ -552,8 +769,46 @@
     }
   });
 
+  function openMinisterBanner(pickFresh = true) {
+    if (!ministerThinkBanner || ministerBannerDismissed) return;
+    if (activeSkinKey !== 'minister' || !panel.classList.contains('hidden') || bubbleMode !== 'closed') return;
+    if (eunuchBanner && !eunuchBanner.classList.contains('hidden')) return;
+    if (pickFresh || !lastMinisterLine) {
+      const choices = MINISTER_THINK_LINES.filter(l => l !== lastMinisterLine);
+      lastMinisterLine = choices[Math.floor(Math.random() * choices.length)] || MINISTER_THINK_LINES[0];
+      if (minThinkDepth) minThinkDepth.textContent = lastMinisterLine;
+      if (minThinkMain) minThinkMain.textContent = lastMinisterLine;
+      if (minThinkGlossText) minThinkGlossText.textContent = lastMinisterLine;
+    }
+    const wasHidden = ministerThinkBanner.classList.contains('hidden');
+    if (wasHidden || pickFresh) {
+      ministerThinkBanner.classList.remove('hidden', 'pop');
+      void ministerThinkBanner.offsetWidth;
+      ministerThinkBanner.classList.add('pop');
+      layoutAll();
+      syncWindowShapeNow();
+    }
+  }
+
+  function closeMinisterBanner() {
+    if (!ministerThinkBanner || ministerThinkBanner.classList.contains('hidden')) return;
+    ministerThinkBanner.classList.remove('pop');
+    ministerThinkBanner.classList.add('hidden');
+    syncWindowShapeNow();
+  }
+
+  if (ministerThinkBanner) {
+    ministerThinkBanner.addEventListener('click', e => {
+      e.stopPropagation();
+      ministerBannerDismissed = true;
+      playSlots(['press']);
+      closeMinisterBanner();
+    });
+  }
+
   function openEunuchBanner(subLine) {
     if (!eunuchBanner) return;
+    closeMinisterBanner();
     const line = subLine || EUNUCH_DONE_LINES[Math.floor(Math.random() * EUNUCH_DONE_LINES.length)];
     if (eunuchSubDepth) eunuchSubDepth.textContent = line;
     if (eunuchSubMain) eunuchSubMain.textContent = line;
@@ -582,14 +837,175 @@
     });
   }
 
+  function openCtxMenu(clientX, clientY) {
+    if (!petCtxMenu) return;
+    petCtxMenu.classList.remove('hidden');
+    const { w, h } = vpSize();
+    const mw = petCtxMenu.offsetWidth || 152;
+    const mh = petCtxMenu.offsetHeight || 132;
+    let mx = layoutSide === 'right' ? (clientX - mw - 6) : (clientX + 6);
+    if (mx < 8) mx = Math.min(w - mw - 8, clientX + 8);
+    mx = Math.max(8, Math.min(w - mw - 8, Math.round(mx)));
+    let my = Math.max(8, Math.min(h - mh - 8, Math.round(clientY - mh * 0.6)));
+    petCtxMenu.style.left = mx + 'px';
+    petCtxMenu.style.top = my + 'px';
+    syncWindowShapeNow();
+  }
+
+  function closeCtxMenu() {
+    if (!petCtxMenu || petCtxMenu.classList.contains('hidden')) return;
+    petCtxMenu.classList.add('hidden');
+    syncWindowShapeNow();
+  }
+
+  function triggerConfetti(durationMs = 1500) {
+    if (!confettiFx) return;
+    confettiFx.classList.remove('hidden', 'burst');
+    void confettiFx.offsetWidth;
+    confettiFx.classList.add('burst');
+    syncWindowShapeNow();
+    clearTimeout(confettiTimer);
+    confettiTimer = setTimeout(() => {
+      confettiFx.classList.add('hidden');
+      confettiFx.classList.remove('burst');
+      syncWindowShapeNow();
+    }, durationMs);
+  }
+
+  function triggerTailHop() {
+    petWrap.classList.remove('squish');
+    if (squishAnim) { try { squishAnim.cancel(); } catch (_) {} squishAnim = null; }
+    if (reboundAnim) { try { reboundAnim.cancel(); } catch (_) {} reboundAnim = null; }
+    reboundAnim = petVisual.animate([
+      { transform: 'translateY(0) scale(1.08, 0.90) rotate(0deg)', offset: 0 },
+      { transform: 'translateY(-16px) scale(0.92, 1.12) rotate(-5deg)', offset: 0.32 },
+      { transform: 'translateY(-10px) scale(0.96, 1.06) rotate(5deg)', offset: 0.56 },
+      { transform: 'translateY(0) scale(1.12, 0.86) rotate(-2deg)', offset: 0.78 },
+      { transform: 'translateY(0) scale(1, 1) rotate(0deg)', offset: 1 }
+    ], {
+      duration: 460,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+    });
+  }
+
+  function triggerChewRebound() {
+    if (reboundAnim) { try { reboundAnim.cancel(); } catch (_) {} reboundAnim = null; }
+    reboundAnim = petVisual.animate([
+      { transform: 'scale(1, 1)', offset: 0 },
+      { transform: 'scale(1.12, 0.88)', offset: 0.22 },
+      { transform: 'scale(0.95, 1.07)', offset: 0.44 },
+      { transform: 'scale(1.10, 0.90)', offset: 0.66 },
+      { transform: 'scale(0.97, 1.04)', offset: 0.84 },
+      { transform: 'scale(1, 1)', offset: 1 }
+    ], {
+      duration: 540,
+      easing: 'ease-in-out'
+    });
+  }
+
+  function triggerFeedFish() {
+    closeCtxMenu();
+    markUserActivity(false);
+    if (!fishTreat) return;
+    clearTimeout(feedTimer);
+    fishTreat.classList.remove('hidden', 'drop');
+    void fishTreat.offsetWidth;
+    fishTreat.classList.add('drop');
+    playSlots(['press'], 1.14);
+    syncWindowShapeNow();
+
+    feedTimer = setTimeout(() => {
+      fishTreat.classList.add('hidden');
+      fishTreat.classList.remove('drop');
+      triggerChewRebound();
+      setPetExpression('happy', 4200);
+      playSlots(['release'], 1.08);
+      triggerConfetti(1400);
+      const rem5 = currentState?.usage?.quotas?.fiveHourRemPct;
+      const fq = (typeof rem5 === 'number' && rem5 <= 25)
+        ? { t: '这点小鱼干不够 XHigh 塞牙缝喵！再加点！', style: 'rouge', tag: '投喂成功 🐟' }
+        : FEED_QUOTES[Math.floor(Math.random() * FEED_QUOTES.length)];
+      if (panel.classList.contains('hidden')) {
+        openQuoteBubble(fq, 5200, false);
+      }
+      syncWindowShapeNow();
+    }, 540);
+  }
+
+  function markUserActivity(wakeHop = true) {
+    lastActivityTs = Date.now();
+    if (isSleepy) {
+      isSleepy = false;
+      petWrap.classList.remove('sleepy');
+      if (sleepZzz) sleepZzz.classList.add('hidden');
+      if (activeExpression === 'sleepy') setPetExpression('default', 0);
+      if (wakeHop) triggerTailHop();
+      syncWindowShapeNow();
+    }
+  }
+
+  if ($('ctxFeed')) $('ctxFeed').addEventListener('click', e => { e.stopPropagation(); triggerFeedFish(); });
+  if ($('ctxExpr')) $('ctxExpr').addEventListener('click', e => {
+    e.stopPropagation();
+    closeCtxMenu();
+    markUserActivity(false);
+    if (!SKIN_EXPRESSIONS[activeSkinKey]) {
+      openQuoteBubble({ t: '表情差分目前支持公公、丞相、陛下皮肤喵～', style: 'galaxy', tag: '表情提示' }, 3600, false);
+      return;
+    }
+    const idx = EXPR_CYCLE.indexOf(activeExpression);
+    const nextExpr = EXPR_CYCLE[(idx + 1) % EXPR_CYCLE.length];
+    setPetExpression(nextExpr, nextExpr === 'default' ? 0 : 8000);
+    playSlots(['press', 'release'], nextExpr === 'angry' ? 0.90 : (nextExpr === 'happy' ? 1.12 : 1.0));
+    triggerRebound();
+    if (panel.classList.contains('hidden')) {
+      openQuoteBubble({ t: `当前表情：${EXPR_LABELS[nextExpr]}`, style: nextExpr === 'angry' ? 'rouge' : 'galaxy', tag: '表情预览 🎭' }, 3200, false);
+    }
+  });
+  if ($('ctxQuote')) $('ctxQuote').addEventListener('click', e => {
+    e.stopPropagation();
+    closeCtxMenu();
+    markUserActivity(false);
+    playSlots(['press', 'release']);
+    triggerRebound();
+    if (!panel.classList.contains('hidden')) togglePanel(false);
+    openQuoteBubble(pickRandomQuote(), 0, true);
+  });
+  if ($('ctxSync')) $('ctxSync').addEventListener('click', async e => {
+    e.stopPropagation();
+    closeCtxMenu();
+    markUserActivity(false);
+    const res = await window.petAPI.agySync();
+    if (res && res.state) renderState(res.state);
+    playSlots(['press', 'release'], 1.08);
+    triggerRebound();
+    if (panel.classList.contains('hidden')) {
+      const rem5 = currentState?.usage?.quotas?.fiveHourRemPct;
+      openQuotaBubble(res?.ok ? `✦ 已同步官方 ${rem5}%` : '✦ 已刷新本机数据', 4200, false);
+    }
+  });
+  if ($('ctxPanel')) $('ctxPanel').addEventListener('click', e => {
+    e.stopPropagation();
+    closeCtxMenu();
+    togglePanel(true);
+  });
+
+  window.addEventListener('pointerdown', e => {
+    if (petCtxMenu && !petCtxMenu.classList.contains('hidden') && !petCtxMenu.contains(e.target)) {
+      closeCtxMenu();
+    }
+  });
+
   // === Panel Toggle (opens directly above pet's head via ≡ button) ===
   function togglePanel(forceOpen) {
+    closeCtxMenu();
     const open = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
     panel.classList.toggle('hidden', !open);
     btnTogglePanel.classList.toggle('active', open);
     if (open) {
       if (bubbleMode !== 'closed') closeBubble();
       closeEunuchBanner();
+      closeMinisterBanner();
     }
     layoutAll();
     // Re-layout once rendered height settles
@@ -618,12 +1034,41 @@
     });
   });
 
-  // === Pet Drag (120fps compositor translate3d, 1 setShape on drag start & drop!) + WAAPI Jelly Rebound ===
+  // === Pet Drag (120fps translate3d + velocity inertia swing + landing bounce!) + Hover Head-Rub & Zone Touch ===
   let isDragging = false;
   let moved = false;
   let dragStartClientX = 0, dragStartClientY = 0;
   let dragStartPetX = 0, dragStartPetY = 0;
   let pendingDragX = 0, pendingDragY = 0;
+  let lastDragClientX = 0;
+  let smoothSwingDeg = 0;
+  let swingDecayRaf = 0;
+
+  function stopSwingDecay() {
+    if (swingDecayRaf) {
+      cancelAnimationFrame(swingDecayRaf);
+      swingDecayRaf = 0;
+    }
+  }
+
+  function startSwingDecay() {
+    if (swingDecayRaf) return;
+    const step = () => {
+      if (!isDragging || !moved) {
+        swingDecayRaf = 0;
+        return;
+      }
+      smoothSwingDeg *= 0.84;
+      if (Math.abs(smoothSwingDeg) < 0.2) smoothSwingDeg = 0;
+      petVisual.style.transform = `rotate(${smoothSwingDeg.toFixed(1)}deg) scale(0.95, 1.07)`;
+      if (smoothSwingDeg !== 0) {
+        swingDecayRaf = requestAnimationFrame(step);
+      } else {
+        swingDecayRaf = 0;
+      }
+    };
+    swingDecayRaf = requestAnimationFrame(step);
+  }
 
   function triggerSquish() {
     petWrap.classList.add('squish');
@@ -640,44 +1085,143 @@
     });
   }
 
-  function triggerRebound() {
-    petWrap.classList.remove('squish');
+  function triggerRebound(heavyLanding = false) {
+    petWrap.classList.remove('squish', 'dragging');
+    petVisual.style.transform = '';
     if (squishAnim) { try { squishAnim.cancel(); } catch (_) {} squishAnim = null; }
     if (reboundAnim) { try { reboundAnim.cancel(); } catch (_) {} reboundAnim = null; }
-    // Juicy multi-bounce in-place rubber-ducky spring rebound on mouse release (zero vertical jump!)
-    reboundAnim = petVisual.animate([
-      { transform: 'scale(1.15, 0.82)', offset: 0 },
-      { transform: 'scale(0.89, 1.12)', offset: 0.26 },
-      { transform: 'scale(1.07, 0.93)', offset: 0.52 },
-      { transform: 'scale(0.96, 1.04)', offset: 0.74 },
-      { transform: 'scale(1.02, 0.98)', offset: 0.88 },
-      { transform: 'scale(1, 1)', offset: 1 }
-    ], {
-      duration: 460,
+    const frames = heavyLanding
+      ? [
+          { transform: 'scale(1.19, 0.77)', offset: 0 },
+          { transform: 'scale(0.87, 1.14)', offset: 0.28 },
+          { transform: 'scale(1.08, 0.92)', offset: 0.54 },
+          { transform: 'scale(0.96, 1.04)', offset: 0.76 },
+          { transform: 'scale(1.02, 0.98)', offset: 0.90 },
+          { transform: 'scale(1, 1)', offset: 1 }
+        ]
+      : [
+          { transform: 'scale(1.15, 0.82)', offset: 0 },
+          { transform: 'scale(0.89, 1.12)', offset: 0.26 },
+          { transform: 'scale(1.07, 0.93)', offset: 0.52 },
+          { transform: 'scale(0.96, 1.04)', offset: 0.74 },
+          { transform: 'scale(1.02, 0.98)', offset: 0.88 },
+          { transform: 'scale(1, 1)', offset: 1 }
+        ];
+    reboundAnim = petVisual.animate(frames, {
+      duration: heavyLanding ? 500 : 460,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
     });
   }
 
+  function stopHoverRub() {
+    clearTimeout(hoverRubTimer);
+    hoverRubTimer = null;
+    if (rubActive) {
+      rubActive = false;
+      ruaHand.style.left = '50%';
+      ruaHand.classList.add('hidden');
+      if (activeExpression === 'happy') setPetExpression('happy', 420);
+      syncWindowShapeNow();
+    }
+    rubReversals = 0;
+    rubDist = 0;
+    rubDir = 0;
+  }
+
+  petWrap.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    markUserActivity(false);
+    stopHoverRub();
+    openCtxMenu(e.clientX, e.clientY);
+  });
+
+  petWrap.addEventListener('pointerleave', () => {
+    if (!isDragging) stopHoverRub();
+  });
+
   petWrap.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     if (e.target && e.target.closest('#btnTogglePanel')) return;
+    closeCtxMenu();
+    markUserActivity(false);
+    stopHoverRub();
+    pointerDownNorm = getImgNormCoords(e.clientX, e.clientY);
+
     isDragging = true;
     moved = false;
     dragStartClientX = e.clientX;
     dragStartClientY = e.clientY;
+    lastDragClientX = e.clientX;
+    smoothSwingDeg = 0;
     dragStartPetX = petX;
     dragStartPetY = petY;
     petWrap.setPointerCapture(e.pointerId);
     triggerSquish();
-    playSlots(['press']);
+    const pitchRate = Math.min(1.34, 0.96 + Math.random() * 0.08 + rapidClicks * 0.055);
+    playSlots(['press'], pitchRate);
   });
 
   petWrap.addEventListener('pointermove', e => {
-    if (!isDragging) return;
+    if (!isDragging) {
+      // Hover head-rub detection mapped to exact per-skin head/ear/crown region on petImg!
+      markUserActivity(true);
+      if (!panel.classList.contains('hidden') || (petCtxMenu && !petCtxMenu.classList.contains('hidden'))) return;
+      const pt = getImgNormCoords(e.clientX, e.clientY);
+      if (!pt) return;
+      const hb = (SKIN_HITBOXES[activeSkinKey] || SKIN_HITBOXES.classic).headRub;
+      if (pt.nx >= hb.x0 && pt.nx <= hb.x1 && pt.ny >= hb.y0 && pt.ny <= hb.y1) {
+        const now = Date.now();
+        if (now - rubWindowStart > 950) {
+          rubWindowStart = now;
+          rubReversals = 0;
+          rubDist = 0;
+          rubDir = 0;
+          rubLastX = e.clientX;
+          return;
+        }
+        const dx = e.clientX - rubLastX;
+        if (Math.abs(dx) >= 3) {
+          const dir = dx > 0 ? 1 : -1;
+          if (rubDir !== 0 && dir !== rubDir) rubReversals += 1;
+          rubDir = dir;
+          rubDist += Math.abs(dx);
+          rubLastX = e.clientX;
+        }
+        if (rubActive || (rubReversals >= 2 && rubDist >= 32)) {
+          const wrapRect = petWrap.getBoundingClientRect();
+          const pctX = Math.max(18, Math.min(82, Math.round(((e.clientX - wrapRect.left) / wrapRect.width) * 100)));
+          ruaHand.style.left = pctX + '%';
+          if (!rubActive) {
+            rubActive = true;
+            ruaHand.classList.remove('hidden');
+            setPetExpression('happy', 0);
+            syncWindowShapeNow();
+            if (now - lastRubQuoteAt > 4200) {
+              lastRubQuoteAt = now;
+              playSlots(['press'], 1.12);
+              const rq = RUA_QUOTES[Math.floor(Math.random() * RUA_QUOTES.length)];
+              openQuoteBubble(rq, 3200, false);
+            }
+          }
+          clearTimeout(hoverRubTimer);
+          hoverRubTimer = setTimeout(stopHoverRub, 420);
+        }
+      } else if (rubActive) {
+        stopHoverRub();
+      }
+      return;
+    }
+
     const dx = e.clientX - dragStartClientX;
     const dy = e.clientY - dragStartClientY;
     if (!moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
       moved = true;
+      petWrap.classList.remove('squish');
+      petWrap.classList.add('dragging');
+      setPetExpression('angry', 0);
+      if (squishAnim) { try { squishAnim.cancel(); } catch (_) {} squishAnim = null; }
+      if (reboundAnim) { try { reboundAnim.cancel(); } catch (_) {} reboundAnim = null; }
       // Close bubble/banner/panel cleanly when dragging across screen and expand shape ONCE for 120fps drag!
       if (bubbleMode !== 'closed') {
         bubbleMode = 'closed';
@@ -688,6 +1232,10 @@
         eunuchBanner.classList.remove('pop');
         eunuchBanner.classList.add('hidden');
       }
+      if (ministerThinkBanner && !ministerThinkBanner.classList.contains('hidden')) {
+        ministerThinkBanner.classList.remove('pop');
+        ministerThinkBanner.classList.add('hidden');
+      }
       if (!panel.classList.contains('hidden')) {
         panel.classList.add('hidden');
         btnTogglePanel.classList.remove('active');
@@ -697,6 +1245,11 @@
       window.petAPI.setShape([{ x: 0, y: 0, width: w, height: h }]);
     }
     if (moved) {
+      const stepVx = e.clientX - lastDragClientX;
+      lastDragClientX = e.clientX;
+      const targetDeg = Math.max(-16, Math.min(16, stepVx * 0.65));
+      smoothSwingDeg = smoothSwingDeg * 0.6 + targetDeg * 0.4;
+
       pendingDragX = dragStartPetX + dx;
       pendingDragY = dragStartPetY + dy;
       if (!dragRaf) {
@@ -706,6 +1259,8 @@
           petX = next.x;
           petY = next.y;
           applyPetTransformOnly();
+          petVisual.style.transform = `rotate(${smoothSwingDeg.toFixed(1)}deg) scale(0.95, 1.07)`;
+          startSwingDecay();
         });
       }
     }
@@ -714,13 +1269,16 @@
   function finishPointer(e) {
     if (!isDragging) return;
     isDragging = false;
+    stopSwingDecay();
     if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
     try { petWrap.releasePointerCapture(e.pointerId); } catch (_) {}
-    triggerRebound();
-    playSlots(['release']);
 
     if (moved) {
       dragShapeExpanded = false;
+      // Instant expression recovery right on landing (zero awkward lag!)
+      if (activeExpression === 'angry') setPetExpression('default', 0);
+      triggerRebound(true); // Juicy landing "啪叽" bounce!
+      playSlots(['release'], 0.96);
       const snapped = snapPetCoords(petX, petY, petSize);
       petX = snapped.x;
       petY = snapped.y;
@@ -730,19 +1288,23 @@
       return;
     }
 
-    // Track rapid click combo (3x = rua head pat, 6x = dizzy combo!)
+    // Track rapid click combo (3x = rua head pat, 6x = dizzy combo!) with rising pitch!
     rapidClicks += 1;
     clearTimeout(rapidTimer);
     rapidTimer = setTimeout(() => { rapidClicks = 0; }, 1400);
+    const pitchRate = Math.min(1.36, 0.96 + Math.random() * 0.07 + rapidClicks * 0.055);
+    triggerRebound(false);
+    playSlots(['release'], pitchRate);
 
     if (rapidClicks >= 6) {
       rapidClicks = 0;
       ruaHand.classList.add('hidden');
       dizzyFx.classList.remove('hidden');
+      setPetExpression('angry', 3200);
       petWrap.classList.remove('dizzy');
       void petWrap.offsetWidth;
       petWrap.classList.add('dizzy');
-      playSlots(['press', 'release', 'press', 'release']);
+      playSlots(['press', 'release', 'press', 'release'], 1.28);
       clearTimeout(dizzyTimer);
       dizzyTimer = setTimeout(() => {
         dizzyFx.classList.add('hidden');
@@ -756,11 +1318,15 @@
     }
 
     if (rapidClicks === 3) {
+      ruaHand.style.left = '50%';
       ruaHand.classList.remove('hidden');
+      setPetExpression('happy', 2600);
       clearTimeout(ruaTimer);
       ruaTimer = setTimeout(() => {
-        ruaHand.classList.add('hidden');
-        syncWindowShapeNow();
+        if (!rubActive) {
+          ruaHand.classList.add('hidden');
+          syncWindowShapeNow();
+        }
       }, 1450);
       const rq = RUA_QUOTES[Math.floor(Math.random() * RUA_QUOTES.length)];
       if (!panel.classList.contains('hidden')) togglePanel(false);
@@ -768,7 +1334,7 @@
       return;
     }
 
-    // If 3D task-done banner is currently showing, clicking pet cleanly dismisses both banner & quote bubble
+    // If 3D task-done banner is currently showing, clicking pet cleanly dismisses it & reverts skin
     if (eunuchBanner && !eunuchBanner.classList.contains('hidden')) {
       closeEunuchBanner();
       if (bubbleMode !== 'closed') closeBubble();
@@ -776,9 +1342,18 @@
       return;
     }
 
-    // Normal single click on pet: open quota bubble, or close if already open
+    // Normal single click on pet: check pixel-exact per-skin prop/tail zones first, otherwise open quota bubble!
     if (bubbleMode === 'closed') {
       if (!panel.classList.contains('hidden')) togglePanel(false);
+      if (pointerDownNorm) {
+        const zoneQuote = matchSkinZone(activeSkinKey, pointerDownNorm.nx, pointerDownNorm.ny);
+        if (zoneQuote) {
+          triggerTailHop();
+          setPetExpression(zoneQuote.tag === '圣旨到' ? 'happy' : 'angry', 3600);
+          openQuoteBubble(zoneQuote, 4200, false);
+          return;
+        }
+      }
       const rem5 = currentState?.usage?.quotas?.fiveHourRemPct;
       const ctxUsedPct = currentState?.usage?.context?.usedPct || 0;
       let warn = '';
@@ -796,16 +1371,32 @@
   function applyPetSkin(skinId, ignoreOverride = false) {
     const target = (!ignoreOverride && tempSkinOverride) ? tempSkinOverride : skinId;
     const key = PET_SKINS[target] ? target : 'classic';
-    const changed = (key !== activeSkinKey || petImg.getAttribute('src') !== PET_SKINS[key]);
+    const nextSrc = resolvePetSpriteSrc(key, activeExpression);
+    const skinChanged = (key !== activeSkinKey);
     activeSkinKey = key;
     petWrap.classList.toggle('skin-eunuch', key === 'eunuch');
     petWrap.classList.toggle('skin-prism', key === 'prism');
     petWrap.classList.toggle('skin-minister', key === 'minister');
     petWrap.classList.toggle('skin-emperor', key === 'emperor');
-    if (changed) {
-      petImg.setAttribute('src', PET_SKINS[key]);
+    if (petImg.getAttribute('src') !== nextSrc) {
+      petImg.setAttribute('src', nextSrc);
+    }
+    if (skinChanged) {
+      if (key !== 'minister') closeMinisterBanner();
       layoutAll();
     }
+  }
+
+  function resolveEffectiveSkin(st = currentState) {
+    if (tempSkinOverride) return tempSkinOverride;
+    const s = st?.settings || {};
+    const base = PET_SKINS[s.petSkin] ? s.petSkin : 'classic';
+    if (!s.autoPromotionMode || manualSkinPin) return base;
+    // 哈基米升官模式: 思考中=丞相, 5h额度>=85%=陛下, 其余=基础皮肤 (任务完成由 tempSkinOverride 切公公!)
+    if (st?.agentStatus?.state === 'running') return 'minister';
+    const rem5 = st?.usage?.quotas?.fiveHourRemPct;
+    if (typeof rem5 === 'number' && rem5 >= 85) return 'emperor';
+    return base;
   }
 
   function clearTempSkinOverride(withBounce = false) {
@@ -813,10 +1404,11 @@
     eunuchDoneTimer = null;
     closeEunuchBanner();
     if (!tempSkinOverride) return;
-    const baseSkin = currentState?.settings?.petSkin || 'classic';
-    const willChange = (tempSkinOverride !== baseSkin);
+    const prevTemp = tempSkinOverride;
     tempSkinOverride = null;
-    applyPetSkin(baseSkin, true);
+    const nextSkin = resolveEffectiveSkin(currentState);
+    const willChange = (prevTemp !== nextSkin);
+    applyPetSkin(nextSkin, true);
     if (withBounce && willChange) triggerRebound();
   }
 
@@ -829,6 +1421,8 @@
       clearTimeout(bubbleTimer);
       bubble.classList.remove('open');
     }
+    // Always reset to beaming default smile before popping "用戶英明！" (never celebrate with an angry/sleepy face!)
+    setPetExpression('default', 0);
     tempSkinOverride = 'eunuch';
     applyPetSkin('eunuch', true);
     if (showCelebration && panel.classList.contains('hidden')) {
@@ -852,7 +1446,9 @@
         layoutSide,
         soundEnabled: $('cfgSoundOn').checked,
         notifyOnTaskDone: $('cfgNotifyDone').checked,
+        minNotifySeconds: Number($('cfgMinNotifySec').value) || 0,
         eunuchOnDone: $('cfgEunuchOnDone').checked,
+        autoPromotionMode: $('cfgAutoPromote').checked,
         followAntigravity: $('cfgFollowAgy').checked,
         randomQuotesEnabled: $('cfgRandomQuotes').checked,
         alwaysOnTop: $('cfgTop').checked
@@ -889,8 +1485,8 @@
   window.addEventListener('pointerup', endPetResize);
   sizeSlider.addEventListener('change', endPetResize);
 
-  const instantIds = new Set(['cfgPetSkin', 'cfgVolume', 'cfgSoundPreset', 'cfgSoundOn', 'cfgNotifyDone', 'cfgEunuchOnDone', 'cfgFollowAgy', 'cfgRandomQuotes', 'cfgTop']);
-  const cfgInputs = ['cfgPetSkin', 'cfgSoundPreset', 'cfgVolume', 'cfgSize', 'cfgSoundOn', 'cfgNotifyDone', 'cfgEunuchOnDone', 'cfgFollowAgy', 'cfgRandomQuotes', 'cfgTop', 'cfgCustomQuotes', 'cfgB5h', 'cfgBWeek', 'cfgCtxK', 'cfgExtOn', 'cfgExtUrl', 'cfgExtKey', 'cfgExtPath', 'cfgExtCur'];
+  const instantIds = new Set(['cfgPetSkin', 'cfgVolume', 'cfgSoundPreset', 'cfgMinNotifySec', 'cfgSoundOn', 'cfgNotifyDone', 'cfgEunuchOnDone', 'cfgAutoPromote', 'cfgFollowAgy', 'cfgRandomQuotes', 'cfgTop']);
+  const cfgInputs = ['cfgPetSkin', 'cfgSoundPreset', 'cfgMinNotifySec', 'cfgVolume', 'cfgSize', 'cfgSoundOn', 'cfgNotifyDone', 'cfgEunuchOnDone', 'cfgAutoPromote', 'cfgFollowAgy', 'cfgRandomQuotes', 'cfgTop', 'cfgCustomQuotes', 'cfgB5h', 'cfgBWeek', 'cfgCtxK', 'cfgExtOn', 'cfgExtUrl', 'cfgExtKey', 'cfgExtPath', 'cfgExtCur'];
 
   cfgInputs.forEach(id => {
     $(id).addEventListener('input', () => {
@@ -898,9 +1494,14 @@
       $('volLabel').textContent = $('cfgVolume').value + '%';
       $('sizeLabel').textContent = $('cfgSize').value + 'px';
       $('extFields').classList.toggle('hidden', !$('cfgExtOn').checked);
-      if (id === 'cfgPetSkin') {
+      if (id === 'cfgPetSkin' || id === 'cfgAutoPromote') {
         clearTempSkinOverride(false);
-        applyPetSkin($('cfgPetSkin').value, true);
+        manualSkinPin = (id === 'cfgPetSkin');
+        if (currentState) {
+          currentState.settings.petSkin = $('cfgPetSkin').value;
+          currentState.settings.autoPromotionMode = $('cfgAutoPromote').checked;
+        }
+        applyPetSkin(resolveEffectiveSkin(currentState), true);
         triggerRebound();
         scheduleQuickSave();
         return;
@@ -923,9 +1524,14 @@
     $(id).addEventListener('change', () => {
       settingsDirty = true;
       $('extFields').classList.toggle('hidden', !$('cfgExtOn').checked);
-      if (id === 'cfgPetSkin') {
+      if (id === 'cfgPetSkin' || id === 'cfgAutoPromote') {
         clearTempSkinOverride(false);
-        applyPetSkin($('cfgPetSkin').value, true);
+        manualSkinPin = (id === 'cfgPetSkin');
+        if (currentState) {
+          currentState.settings.petSkin = $('cfgPetSkin').value;
+          currentState.settings.autoPromotionMode = $('cfgAutoPromote').checked;
+        }
+        applyPetSkin(resolveEffectiveSkin(currentState), true);
         triggerRebound();
       }
       if (instantIds.has(id)) scheduleQuickSave();
@@ -1058,7 +1664,9 @@
       petSize: Number($('cfgSize').value),
       soundEnabled: $('cfgSoundOn').checked,
       notifyOnTaskDone: $('cfgNotifyDone').checked,
+      minNotifySeconds: Number($('cfgMinNotifySec').value) || 0,
       eunuchOnDone: $('cfgEunuchOnDone').checked,
+      autoPromotionMode: $('cfgAutoPromote').checked,
       followAntigravity: $('cfgFollowAgy').checked,
       randomQuotesEnabled: $('cfgRandomQuotes').checked,
       customQuotes: $('cfgCustomQuotes').value,
@@ -1126,7 +1734,7 @@
 
     if (isInitial || !settingsDirty) {
       petSize = Math.max(80, Math.min(240, Number(settings.petSize) || 132));
-      applyPetSkin(settings.petSkin || 'classic');
+      applyPetSkin(resolveEffectiveSkin(st));
     }
 
     if (isInitial) {
@@ -1182,7 +1790,42 @@
       ? `官方直连 · 本周本机 ${fmtTok(usage.week.geminiTotal ?? usage.week.total)} · ${cWText}`
       : `Gemini 池本周已用 ${fmtTok(usage.week.geminiTotal ?? usage.week.total)} · ${cWText}`;
 
-    // Compact Claude / GPT official pool card (shown only when `agy` returns third-party buckets)
+    // Detect official quota 100% reset -> celebratory star confetti!
+    if (is5hLive && prevOfficial5h !== null && prevOfficial5h < 95 && usage.quotas.fiveHourRemPct === 100) {
+      triggerConfetti(1800);
+      setPetExpression('happy', 4800);
+      if (panel.classList.contains('hidden') && bubbleMode === 'closed') {
+        openQuoteBubble({ t: '✦ 5h 额度满血复活 100%！放开造喵！', style: 'rainbow', tag: '满血复活 🎉' }, 5500, false);
+      }
+    } else if (isWeekLive && prevOfficialWeek !== null && prevOfficialWeek < 95 && usage.quotas.weeklyRemPct === 100) {
+      triggerConfetti(2000);
+      setPetExpression('happy', 5200);
+      if (panel.classList.contains('hidden') && bubbleMode === 'closed') {
+        openQuoteBubble({ t: '✦ 本周国库回满 100%！圣上请尽情挥霍！', style: 'rainbow', tag: '周额重置 🎉' }, 6000, false);
+      }
+    }
+    if (is5hLive) prevOfficial5h = usage.quotas.fiveHourRemPct;
+    if (isWeekLive) prevOfficialWeek = usage.quotas.weeklyRemPct;
+
+    // Sync Minister 3D thinking banner cleanly with live running state
+    if (sState === 'running' && activeSkinKey === 'minister') {
+      if (ministerThinkBanner && ministerThinkBanner.classList.contains('hidden') && !ministerBannerDismissed) {
+        openMinisterBanner(false);
+      }
+    } else {
+      ministerBannerDismissed = false;
+      closeMinisterBanner();
+    }
+
+    // Sync overheat steam indicator during long thinking turns (>= 30s)
+    if (steamFx) {
+      const thinkElapsed = (sState === 'running' && agentStatus?.taskStartTs > 0) ? (Date.now() - agentStatus.taskStartTs) : 0;
+      const shouldSteam = sState === 'running' && thinkElapsed >= STEAM_THINK_MS;
+      const wasHidden = steamFx.classList.contains('hidden');
+      steamFx.classList.toggle('hidden', !shouldSteam);
+      if (wasHidden !== !shouldSteam) syncWindowShapeNow();
+    }
+    if (sState === 'running') markUserActivity(false);
     const tpCard = $('thirdPartyCard');
     const tp = usage.quotas.thirdParty;
     if (tpCard && tp && (tp.weekly || tp.fiveHour)) {
@@ -1268,7 +1911,9 @@
       $('sizeLabel').textContent = petSize + 'px';
       $('cfgSoundOn').checked = settings.soundEnabled !== false;
       $('cfgNotifyDone').checked = settings.notifyOnTaskDone !== false;
+      if ($('cfgMinNotifySec')) $('cfgMinNotifySec').value = String(Number(settings.minNotifySeconds) || 0);
       $('cfgEunuchOnDone').checked = settings.eunuchOnDone !== false;
+      if ($('cfgAutoPromote')) $('cfgAutoPromote').checked = Boolean(settings.autoPromotionMode);
       $('cfgFollowAgy').checked = settings.followAntigravity !== false;
       $('cfgRandomQuotes').checked = settings.randomQuotesEnabled !== false;
       $('cfgCustomQuotes').value = settings.customQuotes || '';
@@ -1290,8 +1935,51 @@
   window.petAPI.onOcrSynced(res => handleOcrResult(res, true));
 
   window.petAPI.onHookEvent(ev => {
-    // PreInvocation ('start'): NO intrusive bubble popup! Only gentle breathing + purple dot via renderState.
+    markUserActivity(false);
+    manualSkinPin = false;
+    // PreInvocation ('start'): NO intrusive bubble popup! Gentle breathing + purple dot + optional auto-promotion to Minister + 3D thinking banner.
+    if (ev.event === 'start') {
+      ministerBannerDismissed = false;
+      if (currentState?.settings?.autoPromotionMode && !tempSkinOverride) {
+        applyPetSkin('minister', true);
+      }
+      if (activeSkinKey === 'minister' && ministerThinkBanner && ministerThinkBanner.classList.contains('hidden')) {
+        openMinisterBanner(true);
+      }
+      return;
+    }
+    if (ev.event === 'cancel') {
+      // User clicked Stop/Cancel in Antigravity -> immediately exit thinking/Minister cleanly (no sound/celebration!)
+      closeMinisterBanner();
+      if (steamFx && !steamFx.classList.contains('hidden')) {
+        steamFx.classList.add('hidden');
+        syncWindowShapeNow();
+      }
+      setPetExpression('default', 0);
+      if (tempSkinOverride) {
+        clearTempSkinOverride(false);
+      } else {
+        const prev = activeSkinKey;
+        const next = resolveEffectiveSkin(currentState);
+        applyPetSkin(next, true);
+        if (prev !== next) triggerRebound(false);
+      }
+      return;
+    }
     if (ev.event === 'done') {
+      closeMinisterBanner();
+      if (steamFx && !steamFx.classList.contains('hidden')) {
+        steamFx.classList.add('hidden');
+        syncWindowShapeNow();
+      }
+      // Respect long-task notification threshold (`minNotifySeconds`: 0 / 10 / 20 / 30s)
+      const minSec = Number(currentState?.settings?.minNotifySeconds) || 0;
+      if (minSec > 0 && typeof ev.durationSec === 'number' && ev.durationSec < minSec) {
+        if (currentState?.settings?.autoPromotionMode && !tempSkinOverride) {
+          applyPetSkin(resolveEffectiveSkin(currentState), true);
+        }
+        return;
+      }
       if (currentState?.settings?.notifyOnTaskDone !== false) {
         playSlots(['press', 'release']);
       }
@@ -1304,15 +1992,52 @@
         openQuotaBubble(notice, 6500, false);
       }
     } else if (ev.event === 'error') {
+      closeMinisterBanner();
+      if (steamFx) steamFx.classList.add('hidden');
       if (currentState?.settings?.notifyOnTaskDone !== false) {
-        playSlots(['press', 'release']);
+        playSlots(['press', 'release'], 0.84);
       }
-      triggerRebound();
+      // Guilty shiver + cold sweat + angry pout micro-performance on error!
+      setPetExpression('angry', 4500);
+      petWrap.classList.remove('shiver');
+      void petWrap.offsetWidth;
+      petWrap.classList.add('shiver');
+      if (sweatFx) sweatFx.classList.remove('hidden');
+      syncWindowShapeNow();
+      clearTimeout(sweatTimer);
+      sweatTimer = setTimeout(() => {
+        petWrap.classList.remove('shiver');
+        if (sweatFx) sweatFx.classList.add('hidden');
+        syncWindowShapeNow();
+      }, 2400);
       if (currentState?.settings?.showBubbleOnDone !== false && panel.classList.contains('hidden')) {
-        openQuotaBubble('✦ 任务报错啦！', 6500, false);
+        const eq = ERROR_SHIVER_QUOTES[Math.floor(Math.random() * ERROR_SHIVER_QUOTES.length)];
+        openQuoteBubble(eq, 6200, false);
       }
     }
   });
+
+  // Lightweight ambient life check (every 10s): 15m idle sleepy Zzz + >=30s thinking steam
+  setInterval(() => {
+    const sState = currentState?.agentStatus?.state || 'idle';
+    const now = Date.now();
+    if (sState === 'running') {
+      if (steamFx && currentState?.agentStatus?.taskStartTs > 0 && (now - currentState.agentStatus.taskStartTs) >= STEAM_THINK_MS) {
+        if (steamFx.classList.contains('hidden')) {
+          steamFx.classList.remove('hidden');
+          syncWindowShapeNow();
+        }
+      }
+      return;
+    }
+    if (!isSleepy && !isDragging && bubbleMode === 'closed' && panel.classList.contains('hidden') && (now - lastActivityTs) >= IDLE_SLEEP_MS) {
+      isSleepy = true;
+      petWrap.classList.add('sleepy');
+      if (sleepZzz) sleepZzz.classList.remove('hidden');
+      setPetExpression('sleepy', 0);
+      syncWindowShapeNow();
+    }
+  }, 10000);
 
   window.petAPI.onTogglePanel(() => togglePanel());
   window.petAPI.onResetPosCmd(() => resetToBottomRight());
@@ -1324,9 +2049,14 @@
     }
   });
 
-  // Initial load: pre-warm audio, skins & 3D banner for 0ms instant transform, position pet cleanly
+  // Initial load: pre-warm audio, skins, all 9 facial expressions & 3D banner into GPU memory for 0ms instant swaps!
   prewarmAudio();
-  [...Object.values(PET_SKINS), EUNUCH_BANNER_SRC].forEach(u => { const im = new Image(); im.src = u; });
+  const exprUrls = Object.values(SKIN_EXPRESSIONS).flatMap(m => Object.values(m));
+  [...Object.values(PET_SKINS), ...exprUrls, EUNUCH_BANNER_SRC].forEach(u => {
+    const im = new Image();
+    im.src = u;
+    if (typeof im.decode === 'function') im.decode().catch(() => {});
+  });
   window.petAPI.getState().then(st => {
     renderState(st, true);
     openQuotaBubble('✦ 哈基米上线 ✨', 4000, false);

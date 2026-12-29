@@ -41,7 +41,9 @@ const DEFAULT_SETTINGS = {
   soundVolume: 0.9,
   soundPreset: 'duck', // 'duck' (Ya1/Ya2) | 'fx1' (D1/D2)
   notifyOnTaskDone: true,
+  minNotifySeconds: 0, // 0 = always notify, or 10/20/30s for long-task-only alerts
   eunuchOnDone: true,
+  autoPromotionMode: false, // 哈基米升官模式: 思考=丞相, 额度>=85%=陛下, 完成=公公
   showBubbleOnDone: true,
   randomQuotesEnabled: true,
   customQuotes: '',

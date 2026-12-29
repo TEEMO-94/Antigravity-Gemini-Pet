@@ -17,7 +17,7 @@
 | Field | Value |
 | --- | --- |
 | Project Name | `Antigravity-Gemini-Pet` |
-| Version | `v0.3.1` |
+| Version | `v0.3.2` |
 | Platform | Windows 10 / 11 (verified on 4K 150% DPI scaling with zero clipping) |
 | Runtime | Electron 35 (downloaded on first install; no bundled offline EXE) |
 | License | [MIT License](LICENSE) |
@@ -36,15 +36,18 @@
 - **3 Exact Live Metrics at One Glance Inside the Comic Bubble**:
   - Clicking the mascot opens a crisp thought bubble showing **Official 5h Remaining % (hero number)** + **`Weekly XX% · Context XX%`** + **exact 5h reset countdown**.
   - Automatically alerts in orange-red when 5h quota drops `≤ 20%` or active-session context usage hits `≥ 80%` (suggesting `/compact`).
-- **5 Switchable Mascot Skins + Task-Done 3D Comic Lettering Transformation**:
-  - Includes **Classic Starry Catgirl (`classic`)**, **Prismatic Hajimi 1:1 Desk-Rest (`prism`)**, **Qing-Attendant Eunuch Hajimi (`eunuch`)**, **Red-Robe Minister Hajimi (`minister`)**, and **Imperial Dragon-Robe Emperor Hajimi (`emperor`)** — all clean halo-free transparent cutouts head-matched 1:1 in visual scale with dedicated Win32 `setShape` crown/hat/seal clearance on 4K DPI screens, plus themed Minister & Emperor meme quotes.
-  - With **Task-Done Eunuch Transformation** enabled, completing an Antigravity turn transforms the pet into Eunuch Hajimi and pops the **floating 3D arched comic headline (`用戶英明！`) + matching arched 3D subtitle** right above her Qing cap (zero speech-bubble clutter; always reads left-to-right even when docked on the left screen edge), then auto-reverts after ~7.4s (or on click).
+- **5 Switchable Skins + 9 Zero-Shift Facial Expressions + Auto-Promotion Mode**:
+  - Includes **Classic (`classic`)**, **Prismatic 1:1 (`prism`)**, **Eunuch (`eunuch`)**, **Minister (`minister`)**, and **Emperor (`emperor`)** — plus **9 GPU-predecoded zero-shift facial expression sprites** (`happy` smiling blush `⌒ω⌒`, `angry` tsundere pout `へ`, and `sleepy` closed eyes `◡o◡`) for Eunuch, Minister, and Emperor with 0px shift on crowns, hats, props, or robes.
+  - Enable **Auto-Promotion Mode** (`哈基米升官模式`) to link all skins to live Antigravity activity: switches to **Minister** with rotating cinnabar-gold 3D arched thinking banners (`容臣细思…` / `正在拟旨…` / `微臣参详中…`) while thinking, **Emperor** when 5h quota `≥ 85%`, and **Eunuch + floating 3D `用戶英明！`** on completion (instant clean cancel recovery if you click Stop mid-turn!).
+  - Added **Long-Task Alert Threshold (`0s / 10s / 20s / 30s`)** so quick turns stay quiet while long runs chime and celebrate.
 - **Real-Time Local Token Breakdown & Optional External API Balance**:
   - Lightweight incremental scanning of local Antigravity transcripts showing today's total tokens, input / cache-read / output breakdown, latest turn delta, live Context Remaining bar, and per-model usage for Today and the last 7 days.
   - Optional **External API Balance** card (works out of the box with DeepSeek `https://api.deepseek.com/user/balance`, NewAPI, or any custom JSON path).
-- **4K High-DPI Safe, 0px Edge Docking & Tactile Physics**:
-  - Full-workArea transparent overlay using Electron's native `window.setShape(rects)` for 100% click-through with zero Windows 150% DPI clipping or ghost titlebars. Supports `0px` flush docking (`18px` magnetic snap) and automatic horizontal mirroring across screen center.
-  - 4 decoupled GPU transform layers: idle/thinking breathing, WAAPI 5-stage in-place jelly squish/rebound, original MIT rubber-ducky squeaks (`assets/*.wav`), weighted Gemini / Hajimi / Eunuch meme quotes + custom quotes box, plus 3x head-pat and 6x dizzy combos.
+- **4K High-DPI Safe, Tactile Physics & Living Ambient Micro-FX**:
+  - Full-workArea transparent overlay using Electron's native `window.setShape(rects)` with zero Windows 150% DPI clipping, `0px` flush docking (`18px` magnetic snap), and auto horizontal mirroring.
+  - **Velocity Inertia Drag Swing & Landing Bounce**: Swings smoothly with horizontal drag velocity (with mid-air pendulum damping and angry pout), recovers instantly on landing with a juicy squash-and-bounce; rubber-ducky squeaks feature pitch jitter and rising pitch on rapid clicks.
+  - **Hover Head-Rub & Pixel-Exact Prop Hitboxes**: Rub back-and-forth over her ears without clicking to trigger live cursor-tracking head pats + happy blush; poke exact per-skin hitboxes (**Imperial Seal / Scroll / Whisk / Ivory Tablet / Tail / Paws**) for unique reactions and hop animations.
+  - **Right-Click Mini Menu & Ambient Life**: Right-click the pet to **🐟 Feed Star-Fish Treat**, **🎭 Cycle Expressions**, draw a random meme, or force-sync official quotas; automatically dozes off with `Zzz` + sleepy eyes after 15m idle, steams `💨⚡` during ≥30s thinking turns, shivers with cold sweat `💦` on errors, and bursts celebratory confetti on 100% quota resets.
 - **Task-Completion Alerts & Follow-Antigravity Lifecycle**:
   - Hooks into Antigravity `PreInvocation` (quiet breathing + purple dot) and `Stop` (rubber-ducky chime + transformation + post-turn `agy` quota sync; plays fallback audio even when the pet is closed).
   - With **Follow Antigravity** enabled, a tiny silent background watcher ([antigravity-watcher.vbs](antigravity-watcher.vbs)) auto-launches with `Antigravity.exe` and exits cleanly when Antigravity closes.
@@ -67,7 +70,7 @@ npm --version
 
 ## 3. Quick Start (Windows)
 
-1. Download and extract `Antigravity-Gemini-Pet-v0.3.1.zip` from [Releases](../../releases) (or `git clone` this repo) into a permanent folder.
+1. Download and extract `Antigravity-Gemini-Pet-v0.3.2.zip` from [Releases](../../releases) (or `git clone` this repo) into a permanent folder.
 2. Double-click **`安装挂件.cmd`** (or run `npm install && npm run install-hook && npm start` from a terminal).
 3. The installer will:
    - Install the Electron runtime locally into `node_modules/`;
@@ -108,13 +111,15 @@ If the official Antigravity CLI (`agy`, typically located at `%LOCALAPPDATA%\agy
 
 | Action | Result |
 | --- | --- |
-| **Click Mascot** | Squish & jelly rebound + rubber-ducky squeak; toggles the live bubble (`Official 5h %` + `Weekly % · Context %` + reset countdown), or dismisses the 3D task-done banner |
+| **Click Mascot Face** | Squish & jelly rebound + pitch-jittered duck squeak; toggles the live bubble (`Official 5h %` + `Weekly % · Context %` + reset countdown), or dismisses the 3D task-done banner |
+| **Click Props / Tail** | Pixel-exact per-skin hitboxes (**Seal / Scroll / Whisk / Tablet / Tail / Paws**) trigger startled hop, angry pout, and prop-specific lines |
+| **Hover-Rub Head / Ears** | Move back-and-forth over ears to trigger live cursor-tracking head pats + blushing smile |
+| **Right-Click Mascot** | Opens mini quick menu: **🐟 Feed Star-Fish Treat**, **🎭 Preview Expressions**, Random Meme, Sync Official Quota, Open Panel |
 | **Click Bubble (Quota view)** | Switches in-place to a random Gemini meme or custom quote |
 | **Click Bubble (Quote view)** | Hides the bubble |
-| **Click 3D `用戶英明！` Banner** | Dismisses the celebration banner early and reverts to your base skin |
-| **3 Rapid Clicks on Mascot** | Triggers head-patting hand animation + cute reaction line |
-| **6 Rapid Clicks (< 1.4s)** | Triggers dizzy `💢💫` combo + double rubber-ducky squeak |
-| **Drag Mascot** | Smooth 120fps drag across the screen; `18px` magnetic flush snap to edges; auto-mirrors across screen center |
+| **Click Floating 3D Banner** | Dismisses `用戶英明！` early or hides the Minister thinking banner for the current turn |
+| **3x / 6x Rapid Clicks** | 3x triggers head-pat + happy blush; 6x (< 1.4s) triggers rising-pitch double squeak + dizzy `💢💫` pout combo |
+| **Drag Mascot** | Velocity-driven inertia swing + mid-air pendulum damping + landing bounce; `18px` flush edge snap; auto-mirrors across screen center |
 | **Hover Corner `≡` Button** | Opens/closes the head-top Overview / Models / Settings panel |
 | **Header `↻` Button** | Immediately triggers official `agy` CLI sync + refreshes local tokens & external balance |
 | **Global Hotkey `Ctrl+Shift+U`** | Offline Windows OCR sync fallback |

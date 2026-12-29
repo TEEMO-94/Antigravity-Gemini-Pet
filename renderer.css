@@ -67,7 +67,12 @@ html, body {
   animation: thinkingBreathe 1.45s ease-in-out infinite;
 }
 
-.pet-wrap.squish .pet-breath {
+.pet-wrap.sleepy .pet-breath {
+  animation: sleepyBreathe 5.2s ease-in-out infinite;
+}
+
+.pet-wrap.squish .pet-breath,
+.pet-wrap.dragging .pet-breath {
   animation-play-state: paused;
 }
 
@@ -75,12 +80,16 @@ html, body {
   animation: dizzyWiggle 0.48s ease-in-out 2;
 }
 
+.pet-wrap.shiver .pet-breath {
+  animation: errorShiver 0.32s ease-in-out 4;
+}
+
 .pet-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
-  pointer-events: none;
+  pointer-events: auto;
   display: block;
 }
 
@@ -144,24 +153,133 @@ html, body {
   left: 0;
 }
 
-/* Adjust head-patting hand & dizzy sparks height for taller hats/ahoge/crown */
-.pet-wrap.skin-prism .rua-hand {
-  top: -38%;
+/* Adjust overhead micro-FX height for taller hats/ahoge/crown */
+.pet-wrap.skin-prism .rua-hand { top: -38%; }
+.pet-wrap.skin-prism .dizzy-fx,
+.pet-wrap.skin-prism .micro-fx { top: -34%; }
+.pet-wrap.skin-minister .rua-hand { top: -32%; }
+.pet-wrap.skin-minister .dizzy-fx,
+.pet-wrap.skin-minister .micro-fx { top: -28%; }
+.pet-wrap.skin-emperor .rua-hand { top: -50%; }
+.pet-wrap.skin-emperor .dizzy-fx,
+.pet-wrap.skin-emperor .micro-fx { top: -48%; }
+.pet-wrap.skin-eunuch .micro-fx { top: -24%; }
+
+/* Overhead ambient micro-FX layers (sleep Zzz, overheat steam, cold sweat, 100% confetti) */
+.micro-fx {
+  position: absolute;
+  top: -16%;
+  left: -8%;
+  right: -8%;
+  height: 44%;
+  pointer-events: none;
+  z-index: 9;
 }
-.pet-wrap.skin-prism .dizzy-fx {
-  inset: -30% -14% auto -14%;
+
+.sleep-zzz .zz {
+  position: absolute;
+  font-family: "Segoe UI Black", "Microsoft YaHei", sans-serif;
+  font-weight: 900;
+  color: #c4b5fd;
+  text-shadow: 0 2px 4px rgba(15, 16, 40, 0.72);
+  opacity: 0;
+  animation: zzzFloat 2.8s ease-in-out infinite;
 }
-.pet-wrap.skin-minister .rua-hand {
-  top: -32%;
+.sleep-zzz .z1 { right: 16%; top: 26%; font-size: 13px; animation-delay: 0s; }
+.sleep-zzz .z2 { right: 8%; top: 10%; font-size: 16px; animation-delay: 0.75s; }
+.sleep-zzz .z3 { right: 0%; top: -8%; font-size: 20px; animation-delay: 1.5s; }
+#stage.side-left .sleep-zzz .z1 { left: 16%; right: auto; }
+#stage.side-left .sleep-zzz .z2 { left: 8%; right: auto; }
+#stage.side-left .sleep-zzz .z3 { left: 0%; right: auto; }
+
+.steam-fx .st {
+  position: absolute;
+  font-size: 15px;
+  opacity: 0;
+  animation: steamRise 1.5s ease-out infinite;
 }
-.pet-wrap.skin-minister .dizzy-fx {
-  inset: -26% -12% auto -12%;
+.steam-fx .st1 { left: 18%; top: 14%; animation-delay: 0s; }
+.steam-fx .st2 { left: 46%; top: 2%; font-size: 16px; animation-delay: 0.45s; }
+.steam-fx .st3 { right: 18%; top: 16%; animation-delay: 0.9s; }
+
+.sweat-fx .sw {
+  position: absolute;
+  font-size: 17px;
+  animation: sweatDrop 0.9s ease-in infinite;
 }
-.pet-wrap.skin-emperor .rua-hand {
-  top: -50%;
+.sweat-fx .sw1 { left: 12%; top: 16%; animation-delay: 0s; }
+.sweat-fx .sw2 { right: 12%; top: 8%; animation-delay: 0.35s; }
+
+.confetti-fx .cf {
+  position: absolute;
+  left: 50%;
+  top: 28%;
+  font-size: 16px;
+  opacity: 0;
 }
-.pet-wrap.skin-emperor .dizzy-fx {
-  inset: -44% -14% auto -14%;
+.confetti-fx.burst .cf { animation: confettiPop 1.35s cubic-bezier(0.16, 0.95, 0.32, 1) forwards; }
+.confetti-fx .c1 { color: #fde047; --tx: -52px; --ty: -46px; --rot: -110deg; }
+.confetti-fx .c2 { --tx: 54px; --ty: -42px; --rot: 95deg; animation-delay: 0.04s; }
+.confetti-fx .c3 { --tx: -24px; --ty: -62px; --rot: -65deg; animation-delay: 0.08s; }
+.confetti-fx .c4 { --tx: 26px; --ty: -58px; --rot: 70deg; animation-delay: 0.06s; }
+.confetti-fx .c5 { color: #60a5fa; --tx: -66px; --ty: -16px; --rot: -145deg; animation-delay: 0.1s; }
+.confetti-fx .c6 { --tx: 64px; --ty: -14px; --rot: 130deg; animation-delay: 0.12s; }
+
+/* Falling Star Fish Treat */
+.fish-treat {
+  position: absolute;
+  left: 50%;
+  top: -42%;
+  width: 44px;
+  height: 27px;
+  margin-left: -22px;
+  pointer-events: none;
+  z-index: 11;
+  filter: drop-shadow(0 3px 5px rgba(24, 14, 38, 0.38));
+}
+.pet-wrap.skin-prism .fish-treat { top: -50%; }
+.pet-wrap.skin-minister .fish-treat { top: -46%; }
+.pet-wrap.skin-emperor .fish-treat { top: -60%; }
+.fish-treat.drop {
+  animation: fishDropEat 0.62s cubic-bezier(0.32, 0.08, 0.56, 1) forwards;
+}
+
+/* Right-click mini quick-action menu */
+.ctx-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 146px;
+  padding: 5px;
+  background: linear-gradient(165deg, rgba(22, 19, 46, 0.97), rgba(14, 12, 32, 0.98));
+  border: 1.5px solid rgba(167, 139, 250, 0.72);
+  border-radius: 12px;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: popIn 0.15s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+
+.ctx-item {
+  border: none;
+  background: transparent;
+  color: #f4f3ff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ctx-item:hover {
+  background: rgba(139, 92, 246, 0.28);
+  color: #ffffff;
 }
 
 /* Floating 3D arched comic banner ("用戶英明！" + matching 3D subtitle) — standalone so left-edge never mirrors! */
@@ -230,6 +348,62 @@ html, body {
   animation:
     bannerPop 0.44s cubic-bezier(0.22, 1.48, 0.36, 1) forwards,
     bannerBob 2.0s ease-in-out 0.44s infinite;
+}
+
+/* Floating 3D arched comic banner for Minister Thinking (standalone -> never mirrors on left edge!) */
+.minister-banner {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 11;
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+}
+
+.minister-banner-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(24, 14, 38, 0.34));
+}
+
+.min-think-text {
+  font-family: "Noto Sans SC Black", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  font-size: 74px;
+  font-weight: 900;
+  letter-spacing: 5px;
+}
+
+.min-think-depth {
+  fill: #4f1d2c;
+  stroke: #4f1d2c;
+  stroke-width: 23;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.min-think-main {
+  fill: url(#minThinkFill);
+  stroke: #4f1d2c;
+  stroke-width: 22;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  paint-order: stroke fill;
+}
+
+.min-think-gloss {
+  fill: url(#minThinkGloss);
+  stroke: none;
+}
+
+.minister-banner.pop {
+  animation:
+    bannerPop 0.42s cubic-bezier(0.22, 1.42, 0.36, 1) forwards,
+    bannerBob 2.2s ease-in-out 0.42s infinite;
 }
 
 /* When docked/placed on left half of screen (bubble opens right), mirror character to face right! */
@@ -1050,6 +1224,49 @@ html, body {
 @keyframes thinkingBreathe {
   0%, 100% { transform: scale(1, 1); }
   50% { transform: scale(1.042, 0.956); }
+}
+
+@keyframes sleepyBreathe {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  50% { transform: scale(1.03, 0.962) rotate(-1.6deg); }
+}
+
+@keyframes errorShiver {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  25% { transform: translateX(-4px) rotate(-2.5deg); }
+  75% { transform: translateX(4px) rotate(2.5deg); }
+}
+
+@keyframes zzzFloat {
+  0% { opacity: 0; transform: translate(0, 8px) scale(0.75); }
+  30% { opacity: 0.88; }
+  85% { opacity: 0.72; }
+  100% { opacity: 0; transform: translate(12px, -24px) scale(1.15); }
+}
+
+@keyframes steamRise {
+  0% { opacity: 0; transform: translateY(6px) scale(0.7); }
+  35% { opacity: 0.92; transform: translateY(-4px) scale(1.05); }
+  100% { opacity: 0; transform: translateY(-22px) scale(0.85); }
+}
+
+@keyframes sweatDrop {
+  0% { opacity: 0; transform: translateY(-4px) scale(0.8); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(16px) scale(0.95); }
+}
+
+@keyframes confettiPop {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.5) rotate(0deg); }
+  72% { opacity: 1; transform: translate(var(--tx), var(--ty)) scale(1.15) rotate(var(--rot)); }
+  100% { opacity: 0; transform: translate(var(--tx), calc(var(--ty) + 18px)) scale(0.85) rotate(var(--rot)); }
+}
+
+@keyframes fishDropEat {
+  0%   { opacity: 0; transform: translateY(-24px) rotate(-25deg) scale(0.9); }
+  22%  { opacity: 1; transform: translateY(6px) rotate(14deg) scale(1.05); }
+  76%  { opacity: 1; transform: translateY(64px) rotate(-12deg) scale(0.95); }
+  100% { opacity: 0; transform: translateY(78px) rotate(6deg) scale(0.2); }
 }
 
 @keyframes pulseDot {
